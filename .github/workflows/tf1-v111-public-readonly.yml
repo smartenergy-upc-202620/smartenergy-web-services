@@ -1,0 +1,30 @@
+name: TF1 v1.1.1 public read-only verification
+on:
+  pull_request:
+    branches: [release/tf1-v1.1.1]
+    paths:
+      - scripts/tf1-v111-public-readonly.py
+      - .github/workflows/tf1-v111-public-readonly.yml
+permissions:
+  contents: read
+jobs:
+  public-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated browser
+        run: |
+          python -m venv /tmp/tf1-public-v111
+          /tmp/tf1-public-v111/bin/pip install playwright==1.51.0
+          /tmp/tf1-public-v111/bin/python -m playwright install --with-deps chromium
+      - name: Verify public release without writes
+        run: /tmp/tf1-public-v111/bin/python scripts/tf1-v111-public-readonly.py
+      - name: Preserve public evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-v111-public-readonly-evidence
+          path: tf1-public-v111-evidence/
+          retention-days: 14
+          if-no-files-found: ignore
