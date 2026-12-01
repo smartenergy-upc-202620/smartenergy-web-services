@@ -1,0 +1,36 @@
+name: TF1 Sprint 4 Postman acceptance
+on:
+  pull_request:
+    branches: [release/tf1-v1.0.0]
+    paths:
+      - postman/SmartEnergy.TF1.PublicSprint4.postman_collection.json
+      - .github/workflows/tf1-postman-public.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  newman:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Wake public gateway and energy service
+        run: |
+          curl --retry 2 --retry-all-errors --max-time 85 -fsS https://smartenergy-tf1-energy-monitoring.onrender.com/api/v1/health
+          curl --retry 2 --retry-all-errors --max-time 85 -fsS https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/health
+      - name: Run Postman collection using Newman
+        run: |
+          mkdir -p tf1-postman-evidence
+          set -o pipefail
+          npx --yes newman@6.2.1 run postman/SmartEnergy.TF1.PublicSprint4.postman_collection.json --timeout-request 85000 --reporters cli,json,junit --reporter-json-export tf1-postman-evidence/newman.json --reporter-junit-export tf1-postman-evidence/newman.xml | tee tf1-postman-evidence/newman-console.txt
+      - name: Upload original reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-postman-evidence
+          path: tf1-postman-evidence/
+          if-no-files-found: ignore
+          retention-days: 14

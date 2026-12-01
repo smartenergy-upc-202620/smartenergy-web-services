@@ -1,0 +1,28 @@
+name: TF1 public release verification
+on:
+  pull_request:
+    branches: [release/tf1-v1.0.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Chromium test tools
+        run: |
+          python -m venv /tmp/tf1-public-venv
+          /tmp/tf1-public-venv/bin/pip install playwright==1.51.0
+          /tmp/tf1-public-venv/bin/python -m playwright install --with-deps chromium
+      - name: Verify public release and capture evidence
+        run: /tmp/tf1-public-venv/bin/python scripts/tf1-public-verification.py
+      - name: Preserve public verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-public-evidence
+          path: tf1-public-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
