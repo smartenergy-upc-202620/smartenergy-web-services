@@ -1,16 +1,19 @@
-# SmartEnergy TF1 v1.0.2 — existing academic resources, free plans.
+# SmartEnergy TF1 v1.1.0 — existing academic resources, free plans.
 services:
   - type: web
     name: smartenergy-tf1-user-service
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.2
+    branch: release/tf1-v1.1.0
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:user-service
-    startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:user && node dist/apps/user-service/main
+    startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:user && node scripts/assign-academic-ownership.mjs && node dist/apps/user-service/main
     healthCheckPath: /api/v1/health
     envVars:
+      - fromGroup: smartenergy-tf1-write-security
+      - key: SMARTENERGY_ACADEMIC_OWNER_ID
+        sync: false
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
@@ -34,10 +37,10 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.2
+    branch: release/tf1-v1.1.0
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:energy-monitoring-service
-    startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:energy && SMARTENERGY_SEED_ACADEMIC=1 node scripts/seed-academic-portfolio.mjs && node dist/apps/energy-monitoring-service/main
+    startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:energy && node dist/apps/energy-monitoring-service/main
     healthCheckPath: /api/v1/health
     envVars:
       - fromGroup: smartenergy-tf1-write-security
@@ -60,7 +63,7 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.2
+    branch: release/tf1-v1.1.0
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:alert-service
     startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:alert && node dist/apps/alert-service/main
@@ -86,7 +89,7 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.2
+    branch: release/tf1-v1.1.0
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:api-gateway
     startCommand: node dist/apps/api-gateway/main
@@ -133,4 +136,6 @@ envVarGroups:
       - key: SMARTENERGY_WRITE_KEY
         generateValue: true
       - key: SMARTENERGY_ACADEMIC_SCOPE
+        value: "true"
+      - key: SMARTENERGY_PRIVATE_SCOPE
         value: "true"
