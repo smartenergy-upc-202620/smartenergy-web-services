@@ -6,8 +6,8 @@ const token=process.env.SMARTENERGY_TEST_TOKEN;
 const device='tf1-lab-ci';
 let passed=0;
 const readTimes=[];
-async function req(label,path,{method='GET',body,auth,expected=200,origin,host=base}={}){
-  const headers={Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'}),...(auth?{Authorization:'Bearer '+auth}:{}),...(origin?{Origin:origin}:{})};
+async function req(label,path,{method='GET',body,auth,expected=200,origin,host=base,internal=false}={}){
+  const headers={Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'}),...(auth?{Authorization:'Bearer '+auth}:{}),...(internal?{'x-smartenergy-write-key':key}:{}),...(origin?{Origin:origin}:{})};
   const start=performance.now();
   const res=await fetch(host+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
   assert.equal(res.status,expected,label);const data=await res.json();
@@ -64,6 +64,15 @@ await req('deny missing device scope','/measurements/summary',{expected:403});
 await req('deny unapproved device','/measurements/summary?deviceId=private-fixture',{expected:403});
 await req('deny duplicate scope filter','/measurements/summary?deviceId='+A+'&deviceId='+B,{expected:403});
 await req('deny operator unapproved lab write','/operator/monitoring/readings',{method:'POST',body:{...reading,deviceId:'tf1-lab-unapproved'},auth:token,expected:403});
+// Synthetic negative fixture bypasses Gateway only in isolated CI with its internal test key.
+const privateRow=await req('create out-of-scope synthetic fixture','/measurements',{method:'POST',body:{...reading,deviceId:'private-fixture'},expected:201,host:'http://127.0.0.1:3002/api/v1',internal:true});
+await req('deny record by UUID outside scope','/measurements/'+privateRow.id,{expected:404});
+const encodedId='%'+privateRow.id.charCodeAt(0).toString(16)+privateRow.id.slice(1);
+await req('deny encoded UUID outside scope','/measurements/'+encodedId+'?deviceId='+A,{expected:404});
+const privateAlerts=await req('generate out-of-scope synthetic alert','/alerts/evaluate',{method:'POST',body:{deviceId:'private-fixture',consumptionKwh:9},expected:200,host:'http://127.0.0.1:3003/api/v1',internal:true});
+assert.ok(privateAlerts.alerts.length);
+await req('deny private alert by UUID','/alerts/'+privateAlerts.alerts[0].id,{expected:404});
+const filteredAlerts=await req('filter private alerts','/alerts');assert.ok(filteredAlerts.every(a=>a.deviceId!=='private-fixture'));
 await req('deny anonymous rules','/alert-rules',{expected:401});
 await req('deny anonymous update','/alert-rules/'+rule.id,{method:'PUT',body:{name:'not authorised',thresholdKwh:8,active:false},expected:401});
 const updated=await req('update rule','/alert-rules/'+rule.id,{method:'PUT',body:{name:'TF1 updated threshold',thresholdKwh:8,active:false},auth:token});
