@@ -1,11 +1,11 @@
-# SmartEnergy TF1 v1.0.0 — existing academic resources, free plans.
+# SmartEnergy TF1 v1.0.1 — existing academic resources, free plans.
 services:
   - type: web
     name: smartenergy-tf1-user-service
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.0
+    branch: release/tf1-v1.0.1
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:user-service
     startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:user && node dist/apps/user-service/main
@@ -34,7 +34,7 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.0
+    branch: release/tf1-v1.0.1
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:energy-monitoring-service
     startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:energy && node dist/apps/energy-monitoring-service/main
@@ -60,7 +60,7 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.0
+    branch: release/tf1-v1.0.1
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:alert-service
     startCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm migration:run:alert && node dist/apps/alert-service/main
@@ -86,13 +86,15 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: release/tf1-v1.0.0
+    branch: release/tf1-v1.0.1
     autoDeployTrigger: off
     buildCommand: npm exec --yes --package=pnpm@12.5.1 -- pnpm install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@12.5.1 -- pnpm build:api-gateway
     startCommand: node dist/apps/api-gateway/main
     healthCheckPath: /api/v1/health
     envVars:
       - fromGroup: smartenergy-tf1-write-security
+      - key: SMARTENERGY_PUBLIC_DEVICE_IDS
+        value: demo-us08-8e6bf013-3b1,demo-us09-8e6bf013-3b1,demo-few-8e6bf013-3b1,tf1-lab-kitchen,tf1-lab-office,tf1-lab-empty
       - key: SMARTENERGY_PORTAL_ORIGINS
         value: https://smartenergy-web-demo-a3ok.onrender.com
       - key: NODE_ENV
@@ -130,3 +132,5 @@ envVarGroups:
     envVars:
       - key: SMARTENERGY_WRITE_KEY
         generateValue: true
+      - key: SMARTENERGY_ACADEMIC_SCOPE
+        value: "true"
