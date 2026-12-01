@@ -33,4 +33,21 @@ await req('invalid lab id','/operator/monitoring/readings',{method:'POST',body:{
 await req('invalid negative reading','/operator/monitoring/readings',{method:'POST',body:{...reading,consumptionKwh:-1},auth:token,expected:400});
 const rec=await req('insufficient recommendations','/measurements/recommendations?deviceId='+device+'&tariffPerKwh=0.7');assert.equal(rec.hasSufficientData,false);
 const ev=await req('unfinished evaluation','/measurements/savings-evaluation?deviceId='+device+'&actionDate='+encodeURIComponent(stamp)+'&windowDays=7');assert.equal(ev.hasSufficientData,false);
+// Historical laboratory records in an isolated CI database; no production writes.
+const A='demo-us08-8e6bf013-3b1', B='demo-us09-8e6bf013-3b1';
+for(const [id,values] of [[A,[[2,'2026-11-02T15:00:00.000Z'],[2,'2026-11-03T15:00:00.000Z'],[2.5,'2026-11-04T08:00:00.000Z'],[2.5,'2026-11-05T08:00:00.000Z'],[9,'2026-11-06T20:00:00.000Z']]],[B,[[6,'2026-11-09T12:00:00.000Z'],[6,'2026-11-12T12:00:00.000Z'],[4.5,'2026-11-16T12:00:00.000Z'],[4.5,'2026-11-19T12:00:00.000Z']]]]){
+  for(const [consumptionKwh,measuredAt] of values)await req('seed '+id,'/measurements',{method:'POST',body:{deviceId:id,consumptionKwh,measuredAt},auth:token,expected:201});
+}
+for(const granularity of ['day','week','month']){
+  const h=await req('US04 '+granularity,'/measurements/grouped-history?deviceId='+A+'&granularity='+granularity);
+  assert.equal(h.totalConsumptionKwh,18);assert.equal(h.hasData,true);
+}
+const compare=await req('US05 periods','/measurements/compare-periods?deviceId='+B+'&baselineFrom=2026-11-08T00:00:00.000Z&baselineTo=2026-11-14T23:59:59.999Z&comparisonFrom=2026-11-15T00:00:00.000Z&comparisonTo=2026-11-21T23:59:59.999Z');assert.equal(compare.percentageChange,-25);
+const report=await req('US06 monthly report','/measurements/report?deviceId='+B+'&period=month&referenceDate=2026-11-15T00:00:00.000Z');assert.equal(report.totalConsumptionKwh,21);
+const week=await req('US06 weekly report','/measurements/report?deviceId='+B+'&period=week&referenceDate=2026-11-10T00:00:00.000Z');assert.equal(week.totalConsumptionKwh,12);
+const noReport=await req('US06 empty report','/measurements/report?deviceId=tf1-lab-empty&period=month&referenceDate=2026-11-15T00:00:00.000Z');assert.equal(noReport.hasData,false);
+const rs=await req('US08 three strategies','/measurements/recommendations?deviceId='+A+'&tariffPerKwh=0.7');assert.equal(rs.recommendations.length,3);assert.equal(rs.totalConsumptionKwh,18);
+await req('US08 invalid tariff','/measurements/recommendations?deviceId='+A+'&tariffPerKwh=0',{expected:400});
+const savings=await req('US09 completed evaluation','/measurements/savings-evaluation?deviceId='+B+'&actionDate=2026-11-15T00:00:00.000Z&windowDays=7');assert.equal(savings.percentageChange,-25);assert.equal(savings.savedKwh,3);
+await req('US09 invalid window','/measurements/savings-evaluation?deviceId='+B+'&actionDate=2026-11-15T00:00:00.000Z&windowDays=0',{expected:400});
 console.log(JSON.stringify({requestsPassed:passed,device,complete:true},null,2));
