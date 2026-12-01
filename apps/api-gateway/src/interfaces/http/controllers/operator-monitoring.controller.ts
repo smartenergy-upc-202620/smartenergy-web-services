@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOperation, ApiProperty, ApiTags, ApiUnauthorizedResponse, ApiForbiddenResponse, ApiServiceUnavailableResponse } from '@nestjs/swagger';
 import { IsISO8601, IsNumber, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { DownstreamProxy } from '../../../infrastructure/http/downstream-proxy';
@@ -20,6 +20,12 @@ export class OperatorReadingDto {
 @Controller('operator/monitoring')
 export class OperatorMonitoringController {
   constructor(private readonly proxy: DownstreamProxy) {}
+  @Get('access')
+  @ApiOperation({summary:'Check whether the authenticated user is an authorised operator'})
+  async access(@Headers('authorization') authorization?:string) {
+    await this.proxy.operatorHeaders(authorization,true);
+    return { authorised:true };
+  }
   @Post('readings')
   @ApiOperation({summary:'Register a synthetic reading and automatically evaluate active alert rules',description:'Operator only. Laboratory device IDs must start with tf1-lab-. A successful measurement may have an unknown alert evaluation outcome; do not blindly retry.'})
   @ApiCreatedResponse({description:'Measurement persisted; alertEvaluationStatus completed or unknown',schema:{type:'object',properties:{measurement:{type:'object'},alertEvaluationStatus:{type:'string',enum:['completed','unknown']},evaluation:{type:'object',nullable:true},message:{type:'string'}}}})
