@@ -1,0 +1,252 @@
+{
+  "info": {
+    "name": "SmartEnergy TF1 — Sprint 4 public acceptance (read only)",
+    "description": "Synthetic public fixtures, no credentials, GET only. Newman executable acceptance for US08/US09. Does not replace GUI screenshots or video.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://smartenergy-tf1-api-gateway-jf5q.onrender.com"
+    },
+    {
+      "key": "deviceA",
+      "value": "demo-us08-8e6bf013-3b1"
+    },
+    {
+      "key": "deviceB",
+      "value": "demo-us09-8e6bf013-3b1"
+    },
+    {
+      "key": "deviceFew",
+      "value": "demo-few-8e6bf013-3b1"
+    }
+  ],
+  "item": [
+    {
+      "name": "US08 - recommendations with tariff",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/recommendations?deviceId={{deviceA}}&tariffPerKwh=0.7"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.hasSufficientData).to.eql(true);});",
+              "pm.test('Semantic assertion 2',()=>{pm.expect(d.analyzedMeasurements).to.eql(5);});",
+              "pm.test('Semantic assertion 3',()=>{pm.expect(d.totalConsumptionKwh).to.eql(18);});",
+              "pm.test('Semantic assertion 4',()=>{pm.expect(d.recommendations.map(x=>x.type)).to.eql(['INCREASING_TREND','PEAK_CONSUMPTION','OFF_HOURS_CONSUMPTION']);});",
+              "pm.test('Semantic assertion 5',()=>{pm.expect(d.recommendations.map(x=>x.estimatedSavingCost)).to.eql([5.02,3.78,0.35]);});",
+              "pm.test('Semantic assertion 6',()=>{pm.expect(d.recommendations.every(x=>x.currency==='PEN')).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - no tariff",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/recommendations?deviceId={{deviceA}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.recommendations.length).to.eql(3);});",
+              "pm.test('Semantic assertion 2',()=>{pm.expect(d.recommendations.every(x=>x.estimatedSavingCost===null&&x.currency===null)).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - insufficient readings",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/recommendations?deviceId={{deviceFew}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.hasSufficientData).to.eql(false);});",
+              "pm.test('Semantic assertion 2',()=>{pm.expect(d.analyzedMeasurements).to.eql(1);});",
+              "pm.test('Semantic assertion 3',()=>{pm.expect(d.recommendations).to.eql([]);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - invalid tariff",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/recommendations?deviceId={{deviceA}}&tariffPerKwh=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.statusCode).to.eql(400);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - reduced consumption",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/savings-evaluation?deviceId={{deviceB}}&actionDate=2026-11-15T00:00:00.000Z&windowDays=7"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.hasSufficientData).to.eql(true);});",
+              "pm.test('Semantic assertion 2',()=>{pm.expect(d.before.totalConsumptionKwh).to.eql(12);});",
+              "pm.test('Semantic assertion 3',()=>{pm.expect(d.after.totalConsumptionKwh).to.eql(9);});",
+              "pm.test('Semantic assertion 4',()=>{pm.expect(d.percentageChange).to.eql(-25);});",
+              "pm.test('Semantic assertion 5',()=>{pm.expect(d.savedKwh).to.eql(3);});",
+              "pm.test('Semantic assertion 6',()=>{pm.expect(d.result).to.eql('reduced');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - insufficient comparison",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/savings-evaluation?deviceId={{deviceFew}}&actionDate=2026-11-15T00:00:00.000Z&windowDays=7"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.hasSufficientData).to.eql(false);});",
+              "pm.test('Semantic assertion 2',()=>{pm.expect(d.savedKwh).to.eql(null);});",
+              "pm.test('Semantic assertion 3',()=>{pm.expect(d.result).to.eql('insufficient_data');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - incomplete observation window",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/savings-evaluation?deviceId={{deviceB}}&actionDate=2099-01-01T00:00:00.000Z&windowDays=7"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.hasSufficientData).to.eql(false);});",
+              "pm.test('Semantic assertion 2',()=>{pm.expect(d.percentageChange).to.eql(null);});",
+              "pm.test('Semantic assertion 3',()=>{pm.expect(d.result).to.eql('insufficient_data');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - invalid window",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/measurements/savings-evaluation?deviceId={{deviceB}}&actionDate=2026-11-15T00:00:00.000Z&windowDays=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "const d=pm.response.json();",
+              "pm.test('Semantic assertion 1',()=>{pm.expect(d.statusCode).to.eql(400);});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
