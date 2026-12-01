@@ -1,7 +1,7 @@
 name: TF1 release validation
 on:
   pull_request:
-    branches: [develop, release/tf1-v1.0.0]
+    branches: [develop, release/tf1-v1.0.0, release/tf1-v1.0.1]
   workflow_dispatch:
 concurrency:
   group: tf1-validation-${{ github.ref }}
@@ -57,13 +57,15 @@ jobs:
           SMARTENERGY_WRITE_KEY: isolated-ci-only-internal-key-not-for-production
           SMARTENERGY_PORTAL_ORIGINS: http://127.0.0.1:8000
           SMARTENERGY_ACADEMIC_SCOPE: 'true'
-          SMARTENERGY_PUBLIC_DEVICE_IDS: demo-us08-8e6bf013-3b1,demo-us09-8e6bf013-3b1,demo-few-8e6bf013-3b1,tf1-lab-kitchen,tf1-lab-office,tf1-lab-empty,tf1-lab-ci
+          SMARTENERGY_PUBLIC_DEVICE_IDS: demo-us08-8e6bf013-3b1,demo-us09-8e6bf013-3b1,demo-few-8e6bf013-3b1,tf1-lab-kitchen,tf1-lab-office,tf1-lab-fridge,tf1-lab-climate,tf1-lab-empty,tf1-lab-ci
           USER_SERVICE_URL: http://127.0.0.1:3001
           ENERGY_SERVICE_URL: http://127.0.0.1:3002
           ALERT_SERVICE_URL: http://127.0.0.1:3003
         run: |
           set -euo pipefail
           pnpm migration:run:all
+          SMARTENERGY_SEED_ACADEMIC=1 node scripts/seed-academic-portfolio.mjs
+          SMARTENERGY_SEED_ACADEMIC=1 node scripts/seed-academic-portfolio.mjs
           node dist/apps/user-service/main > /tmp/user.log 2>&1 &
           node dist/apps/energy-monitoring-service/main > /tmp/energy.log 2>&1 &
           node dist/apps/alert-service/main > /tmp/alert.log 2>&1 &
