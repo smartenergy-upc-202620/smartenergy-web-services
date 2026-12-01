@@ -1,0 +1,83 @@
+name: Sprint 4 Postman and Swagger evidence (isolated)
+on:
+  pull_request:
+    branches: [release/tf1-v1.1.1]
+    paths:
+      - scripts/tf1-sprint4-swagger-evidence.py
+      - .github/workflows/tf1-sprint4-postman-evidence.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: smartenergy
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: smartenergy
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U smartenergy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install and build exact release
+        run: |
+          npm install -g pnpm@12.5.1 newman@6.2.1
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Install Chromium
+        run: |
+          python -m venv /tmp/tf1-s4-browser
+          /tmp/tf1-s4-browser/bin/pip install playwright==1.51.0
+          /tmp/tf1-s4-browser/bin/python -m playwright install --with-deps chromium
+      - name: Execute versioned Postman collection against local services
+        shell: bash
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://smartenergy:ci-test-only@127.0.0.1:5432/smartenergy
+          DB_SSL: 'false'
+          DB_SYNCHRONIZE: 'false'
+          JWT_SECRET: local-ci-only-not-a-production-credential
+          JWT_EXPIRES_IN: 1h
+          SMARTENERGY_ACADEMIC_SCOPE: 'false'
+          SMARTENERGY_PRIVATE_SCOPE: 'false'
+          USER_SERVICE_URL: http://127.0.0.1:3001
+          ENERGY_SERVICE_URL: http://127.0.0.1:3002
+          ALERT_SERVICE_URL: http://127.0.0.1:3003
+        run: |
+          set -euo pipefail
+          mkdir -p tf1-sprint4-evidence
+          pnpm migration:run:all
+          for service in user-service energy-monitoring-service alert-service api-gateway; do
+            node dist/apps/$service/main > /tmp/$service.log 2>&1 &
+          done
+          trap 'rc=$?; if [ "$rc" -ne 0 ]; then for f in /tmp/{user-service,energy-monitoring-service,alert-service,api-gateway}.log; do tail -n 30 "$f" || true; done; fi; jobs -pr | xargs -r kill || true; exit "$rc"' EXIT
+          for port in 3000 3001 3002 3003; do
+            for i in $(seq 1 60); do
+              if [ "$port" = 3000 ]; then path=system/health; else path=health; fi
+              if curl -fsS "http://127.0.0.1:$port/api/v1/$path" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "http://127.0.0.1:$port/api/v1/$path" >/dev/null
+          done
+          # Collection is deliberately local-only. Production isolation is proven separately by CI 46618672017.
+          newman run postman/SmartEnergy.Sprint4.postman_collection.json --reporters cli,json --reporter-json-export tf1-sprint4-evidence/newman-report.json
+          node scripts/sprint4-smoke.mjs tf1-sprint4-evidence/http
+          /tmp/tf1-s4-browser/bin/python scripts/tf1-sprint4-swagger-evidence.py
+      - name: Preserve real evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-sprint4-postman-swagger-evidence
+          path: tf1-sprint4-evidence/
+          retention-days: 14
+          if-no-files-found: ignore
