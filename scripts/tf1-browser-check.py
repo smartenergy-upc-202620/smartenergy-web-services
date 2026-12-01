@@ -22,6 +22,7 @@ pages = {
     "arquitectura": "Vista de contenedores",
     "historias": "Historias HU01–HU09",
     "servicios": "Disponibilidad observable",
+    "cuenta": "Iniciar sesión",
     "operador": "Acceso seguro",
 }
 
@@ -37,7 +38,7 @@ with sync_playwright() as pw:
         page.evaluate("(route) => location.hash = route", route)
         expect(page.locator("#view").get_by_text(marker, exact=False).first).to_be_visible(timeout=30000)
         expect(page.locator("#view [role=alert]")).to_have_count(0)
-        if route not in ("inicio","arquitectura","historias","operador"):
+        if route not in ("inicio","arquitectura","historias","operador","cuenta"):
             expect(page.locator("#view").get_by_text("Resultados", exact=True)).to_be_visible(timeout=30000)
 
     for route, marker in pages.items():
@@ -53,6 +54,25 @@ with sync_playwright() as pw:
         expect(page.locator("#view").get_by_text(marker,exact=False).first).to_be_visible(timeout=30000)
         results.append({"case":"empty-"+route,"status":"PASS"})
 
+    nav("cuenta","Iniciar sesión")
+    form=page.locator("#account-register")
+    form.locator('input[name=email]').fill("browser-home-ci@example.test")
+    form.locator('input[name=password]').fill("LocalOnlyPassword789")
+    form.locator('input[type=checkbox]').check()
+    form.get_by_role("button",name="Registrar usuario").click()
+    expect(page.get_by_text("Perfil autenticado",exact=True)).to_be_visible(timeout=30000)
+    expect(page.get_by_text("Usuario de hogar",exact=True)).to_be_visible()
+    page.screenshot(path=str(OUT/"account-profile.png"),full_page=True)
+    results.append({"case":"account-register-profile","status":"PASS"})
+    page.get_by_role("button",name="Cerrar sesión",exact=True).click()
+    expect(page.get_by_text("Iniciar sesión",exact=True)).to_be_visible()
+    login=page.locator("#account-login")
+    login.locator('input[name=email]').fill("browser-home-ci@example.test")
+    login.locator('input[name=password]').fill("LocalOnlyPassword789")
+    login.get_by_role("button",name="Acceder a mi cuenta").click()
+    expect(page.get_by_text("Perfil autenticado",exact=True)).to_be_visible(timeout=30000)
+    page.get_by_role("button",name="Cerrar sesión",exact=True).click()
+    results.append({"case":"account-login-logout","status":"PASS"})
     nav("operador","Acceso seguro")
     page.locator('#operator-login input[name=email]').fill("operator-ci@example.test")
     page.locator('#operator-login input[name=password]').fill("LocalOnlyPassword123")
