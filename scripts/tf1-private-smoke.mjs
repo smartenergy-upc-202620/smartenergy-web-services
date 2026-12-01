@@ -6,7 +6,7 @@ assert.ok(OP&&process.env.SMARTENERGY_PRIVATE_SCOPE==='true');
 const results=[];
 async function req(label,path,{auth,method='GET',body,expected=200,host=BASE}={}){
  const res=await fetch(host+path,{method,headers:{Accept:'application/json',...(auth?{Authorization:'Bearer '+auth}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
- assert.equal(res.status,expected,label+' HTTP status');
+ if(res.status!==expected){const raw=await res.text();console.error('Unexpected isolated HTTP response',label,res.status,raw.slice(0,600));assert.equal(res.status,expected,label+' HTTP status')};
  const d=method==='HEAD'?null:await res.json();
  results.push({label,status:res.status,result:'PASS'});console.log('PASS PRIVATE',label,res.status);return d;
 }
