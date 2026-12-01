@@ -1,6 +1,7 @@
 import {
   Inject,
   BadRequestException,
+  MethodNotAllowedException,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -150,6 +151,7 @@ export class DownstreamProxy {
     request: ExpressRequest,
     response: ExpressResponse,
   ): Promise<unknown> {
+    if(this.privateScope() && service!=='user-service' && request.method==='HEAD')throw new MethodNotAllowedException('Use an authenticated GET request');
     const hasBody = !METHODS_WITHOUT_BODY.includes(request.method);
     const headers: Record<string, string> = { accept: 'application/json' };
     if (request.headers.authorization) {
