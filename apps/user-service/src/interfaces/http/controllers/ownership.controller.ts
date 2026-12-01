@@ -1,11 +1,19 @@
 import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, ServiceUnavailableException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { timingSafeEqual } from 'node:crypto';
-import { IsString, IsUUID, Length } from 'class-validator';
+import { IsString, IsUUID, Length, Matches, IsObject } from 'class-validator';
 import { OWNERSHIP_DIRECTORY, OwnershipDirectory } from '../../../application/ports/ownership-directory.port';
 export class AssignDeviceDto {
   @IsUUID() ownerId:string;
   @IsString() @Length(1,120) label:string;
+}
+class ReserveReadingDto {
+ @IsUUID() operatorId:string;
+ @IsUUID() operationId:string;
+ @Matches(/^[a-f0-9]{64}$/) fingerprint:string;
+}
+class FinishReadingDto extends ReserveReadingDto {
+ @IsObject() result:Record<string,unknown>;
 }
 @ApiExcludeController()
 @Controller('internal/ownership')
@@ -26,6 +34,17 @@ export class OwnershipController {
   @Get('users')
   async users(@Headers('x-smartenergy-write-key') key?:string){
     this.verify(key);return this.directory.users();
+  }
+  @Post('reading-receipts/reserve')
+  async reserve(@Headers('x-smartenergy-write-key') key:string|undefined,@Body() body:ReserveReadingDto){
+    this.verify(key);
+    return this.directory.reserveReading(body.operatorId,body.operationId,body.fingerprint);
+  }
+  @Post('reading-receipts/finish')
+  async finish(@Headers('x-smartenergy-write-key') key:string|undefined,@Body() body:FinishReadingDto){
+    this.verify(key);
+    if(!await this.directory.finishReading(body.operatorId,body.operationId,body.fingerprint,body.result))throw new ServiceUnavailableException('Receipt completion not confirmed');
+    return {saved:true};
   }
   @Post('devices')
   async assign(@Headers('x-smartenergy-write-key') key:string|undefined,@Body() body:AssignDeviceDto){
