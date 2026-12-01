@@ -2,12 +2,13 @@
 from playwright.sync_api import sync_playwright, expect
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import json, time, urllib.request, urllib.error, urllib.parse, statistics
+import json, time, urllib.request, urllib.error, urllib.parse, statistics, hashlib, datetime, re, math
 OUT=Path("tf1-public-evidence"); OUT.mkdir(exist_ok=True)
-RELEASE="v1.0.1"
-ALLOWED={ "demo-us08-8e6bf013-3b1","demo-us09-8e6bf013-3b1","demo-few-8e6bf013-3b1","tf1-lab-kitchen","tf1-lab-office","tf1-lab-empty" }
+RELEASE="v1.0.2"
+ALLOWED={ "demo-us08-8e6bf013-3b1","demo-us09-8e6bf013-3b1","demo-few-8e6bf013-3b1","tf1-lab-kitchen","tf1-lab-office","tf1-lab-fridge","tf1-lab-climate","tf1-lab-empty" }
 BASE="https://smartenergy-tf1-api-gateway-jf5q.onrender.com"
-PORTAL="https://smartenergy-web-demo-a3ok.onrender.com"
+PORTAL="https://smartenergy-tf1-portal-ixs6.onrender.com"
+BACKUP="https://smartenergy-web-demo-a3ok.onrender.com"
 SERVICES={"user":"https://smartenergy-tf1-user-service-jf5q.onrender.com","energy":"https://smartenergy-tf1-energy-monitoring.onrender.com","alert":"https://smartenergy-tf1-alert-service-jf5q.onrender.com","gateway":BASE}
 A="demo-us08-8e6bf013-3b1"; B="demo-us09-8e6bf013-3b1"; F="demo-few-8e6bf013-3b1"
 results=[]; times=[]; failures=[]
@@ -84,6 +85,32 @@ check("duplicate-device-denied",lambda:verify("duplicate-device-denied",query("m
 check("scoped-alerts",lambda:verify("scoped-alerts",query("alerts"),assertion=lambda d:isinstance(d,list) and all(x.get("deviceId") in ALLOWED for x in d),save=False))
 check("anonymous-rules-denied",lambda:verify("anonymous-rules-denied",query("alert-rules"),401,save=False))
 check("anonymous-update-denied",lambda:verify("anonymous-update-denied",query("alert-rules/00000000-0000-4000-8000-000000000000"),401,method="PUT",body={"thresholdKwh":-1},save=False))
+# Verify the exact 480 deterministic synthetic records independently of existing lab records.
+def portfolio(device,base):
+    status,rows,_,_=http(query("measurements",deviceId=device,**{"from":"2026-11-01T00:00:00.000Z","to":"2026-11-30T23:59:59.999Z"}))
+    assert status==200 and isinstance(rows,list)
+    by_id={r["id"]:r for r in rows}
+    assert len(by_id)==len(rows)
+    expected=[]
+    for day in range(1,31):
+        for slot,hour in enumerate([5,11,17,23]):
+            at=datetime.datetime(2026,11,day,hour,tzinfo=datetime.timezone.utc)
+            stamp=at.isoformat(timespec="milliseconds").replace("+00:00","Z")
+            h=hashlib.sha256(("smartenergy-tf1-presentation-v1|"+device+"|"+stamp).encode()).hexdigest()
+            ident=h[:8]+"-"+h[8:12]+"-4"+h[13:16]+"-a"+h[17:20]+"-"+h[20:32]
+            factor=[.62,1,1.28,.95][slot]*(.55 if at.weekday()>=5 and device=="tf1-lab-office" else 1)
+            saving=.76 if day>=15 and device=="tf1-lab-climate" else 1
+            value=round(base*factor*(1+.15*math.sin(day*1.7+slot))*saving+(2.2 if device=="tf1-lab-kitchen" and day%7==0 and slot==2 else 0),3)
+            assert ident in by_id, "Missing synthetic fixture"
+            row=by_id[ident]
+            assert row["deviceId"]==device and abs(row["consumptionKwh"]-value)<.00001
+            assert datetime.datetime.fromisoformat(row["measuredAt"].replace("Z","+00:00"))==at
+            expected.append(row)
+    assert len(expected)==120
+    (OUT/("portfolio-"+device+".json")).write_text(json.dumps({"device":device,"verifiedFixtureRecords":len(expected),"totalDeviceRecordsInNovember":len(rows),"fixtureTotalKwh":round(sum(x["consumptionKwh"] for x in expected),3),"records":expected},indent=2),encoding="utf-8")
+    print("PORTFOLIO",device,len(expected),flush=True)
+for dev,base in [("tf1-lab-kitchen",1.8),("tf1-lab-office",1.2),("tf1-lab-fridge",.65),("tf1-lab-climate",2.4)]:
+    check("portfolio-"+dev,lambda dev=dev,base=base:portfolio(dev,base))
 def audited_contract():
     s,d,_,_=http(BASE+"/docs-json")
     assert s==200
@@ -101,6 +128,10 @@ def cors():
     s,d,h,ms=http(cases[0][1],headers={"Origin":"https://invalid.example.test"})
     assert not any(k.lower()=="access-control-allow-origin" and v in ("*","https://invalid.example.test") for k,v in h.items()),"Unexpected CORS origin"
 check("cors-allowlist",cors)
+def cors_backup():
+    s,_,h,_=http(cases[0][1],headers={"Origin":BACKUP})
+    assert s==200 and any(k.lower()=="access-control-allow-origin" and v==BACKUP for k,v in h.items())
+check("cors-backup",cors_backup)
 def cors_put():
     s,_,h,_=http(query("alert-rules/00000000-0000-4000-8000-000000000000"),method="OPTIONS",headers={"Origin":PORTAL,"Access-Control-Request-Method":"PUT","Access-Control-Request-Headers":"authorization,content-type"})
     assert s in (200,204)
@@ -111,7 +142,7 @@ def timing():
         url=cases[[0,2,7][i%3]][1];s,d,h,ms=http(url);assert s==200;times.append(ms)
     a=sorted(times); print("PUBLIC_LATENCY",json.dumps({"n":len(a),"p50Ms":statistics.median(a),"p95Ms":a[28],"maxMs":max(a),"scope":"sequential warm public HTTPS reads from GitHub runner; not concurrent load"}),flush=True)
 check("public-warm-latency",timing)
-pages={"inicio":"La energía,","panel":"Consumo acumulado","mediciones":"Ranking de consumo por dispositivo","historial":"Consumo por periodo","costos":"Costo estimado","comparacion":"Comparación de periodos","reportes":"Reporte del backend","alertas":"Alertas registradas","ahorro":"Tendencia creciente","evaluacion":"Ahorro observado","arquitectura":"Vista de contenedores","historias":"Historias HU01–HU09","servicios":"Disponibilidad observable","operador":"Acceso seguro"}
+pages={"inicio":"La energía,","panel":"Consumo acumulado","mediciones":"Ranking de consumo por dispositivo","historial":"Consumo por periodo","costos":"Costo estimado","comparacion":"Comparación de periodos","reportes":"Reporte del backend","alertas":"Alertas registradas","ahorro":"Tendencia creciente","evaluacion":"Ahorro observado","arquitectura":"Vista de contenedores","historias":"Historias HU01–HU09","servicios":"Disponibilidad observable","cuenta":"Iniciar sesión","operador":"Acceso seguro"}
 def browser():
     with sync_playwright() as pw:
         b=pw.chromium.launch(headless=True)
@@ -121,13 +152,45 @@ def browser():
             page.goto(PORTAL+"/#"+route,wait_until="domcontentloaded",timeout=90000)
             expect(page.locator("#banner")).to_contain_text("MODO CONECTADO",timeout=90000)
             expect(page.locator("#view").get_by_text(pages[route],exact=False).first).to_be_visible(timeout=90000)
-            if route not in ("inicio","arquitectura","historias","operador"):
+            if route not in ("inicio","arquitectura","historias","operador","cuenta"):
                 expect(page.locator("#view").get_by_text("Resultados",exact=True)).to_be_visible(timeout=90000)
             expect(page.locator("#view [role=alert]")).to_have_count(0)
         for route in pages:
             def one(route=route):
                 nav(route);page.screenshot(path=str(OUT/("portal-"+route+".png")),full_page=True)
             check("portal-"+route,one)
+        def portfolio_ui():
+            nav("panel")
+            expect(page.locator('select[name=device]')).to_have_value("tf1-lab-kitchen")
+            expect(page.get_by_text("Evolución diaria registrada",exact=True)).to_be_visible()
+            nav("mediciones")
+            expect(page.locator("#view").get_by_text("Se muestran los 50 primeros registros",exact=False)).to_be_visible()
+            for label in ["Cocina","Oficina","Refrigeración","Climatización"]:
+                expect(page.locator("#view .barset").get_by_text(label,exact=True)).to_be_visible()
+            page.screenshot(path=str(OUT/"portfolio-ranking.png"),full_page=True)
+        check("portfolio-ui",portfolio_ui)
+        def account_ui():
+            nav("cuenta")
+            expect(page.locator("#account-login")).to_be_visible()
+            expect(page.locator("#account-register")).to_be_visible()
+            page.locator('#account-login input[name=email]').fill("tf1-invalid-session@example.test")
+            page.locator('#account-login input[name=password]').fill("InvalidOnlyTest123")
+            page.get_by_role("button",name="Acceder a mi cuenta",exact=True).click()
+            expect(page.locator("#view").get_by_text("Sesión inválida o caducada.",exact=False)).to_be_visible(timeout=30000)
+        check("account-invalid-login-ui",account_ui)
+        def branding():
+            nav("inicio")
+            assert "demo" not in urllib.parse.urlparse(page.url).hostname.lower()
+            expect(page).to_have_title("SmartEnergy | Centro de energía")
+            expect(page.locator(".sidefoot")).to_contain_text("v1.0.2")
+            assert not re.search(r"\bdemo\b|\bdemostraci[oó]n\b",page.locator("body").inner_text(),re.I)
+        check("product-branding",branding)
+        def backup():
+            page.goto(BACKUP+"/#panel",wait_until="domcontentloaded",timeout=90000)
+            expect(page.locator("#view").get_by_text("Resultados",exact=True)).to_be_visible(timeout=90000)
+            expect(page.locator("#view [role=alert]")).to_have_count(0)
+            page.screenshot(path=str(OUT/"backup-portal.png"),full_page=True)
+        check("backup-portal",backup)
         for w,h in [(1920,1080),(1366,768),(1280,720),(768,1024),(390,844)]:
             def responsive(w=w,h=h):
                 page.set_viewport_size({"width":w,"height":h});nav("ahorro")
@@ -154,10 +217,11 @@ check("browser-execution",browser)
 def portal_release_code():
     req=urllib.request.Request(PORTAL+"/app.js",headers={"Cache-Control":"no-cache"})
     with urllib.request.urlopen(req,timeout=60) as response: code=response.read().decode("utf-8")
-    assert "Administrar reglas existentes" in code and "Guardar cambios" in code and "operator-edit" in code
+    assert "Administrar reglas existentes" in code and "Guardar cambios" in code and "operator-edit" in code and "account-register" in code and "tf1-lab-climate" in code
 check("portal-audited-build",portal_release_code)
 results.append({"case":"operator-valid-login-and-write","status":"BLOCKED","reason":"Requires private password and explicit controlled write; no credentials used by CI."})
-summary={"release":RELEASE,"passed":sum(x["status"]=="PASS" for x in results),"failed":len(failures),"blocked":1,"results":results,"latencyMs":times,"scope":"public Render, read-only except invalid negative authorization probes"}
+results.append({"case":"ordinary-valid-registration-and-session-public","status":"BLOCKED","reason":"Public validation remains read-only; full flow passed isolated CI."})
+summary={"release":RELEASE,"passed":sum(x["status"]=="PASS" for x in results),"failed":len(failures),"blocked":sum(x["status"]=="BLOCKED" for x in results),"results":results,"latencyMs":times,"scope":"public Render, read-only except invalid negative authorization probes"}
 (OUT/"summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
 print("FINAL",json.dumps({k:summary[k] for k in ["passed","failed","blocked"]}),flush=True)
 if failures:raise SystemExit(1)
