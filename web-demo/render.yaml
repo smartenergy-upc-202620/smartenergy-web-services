@@ -1,0 +1,77 @@
+# Standalone static academic frontend; no backend changes.
+services:
+  - type: web
+    name: smartenergy-web-demo
+    runtime: static
+    branch: feature/smartenergy-web-demo
+    autoDeployTrigger: off
+    buildCommand: node --check web-demo/app.js
+    staticPublishPath: ./web-demo
+    routes:
+      - type: rewrite
+        source: /gateway/api/v1/measurements/summary
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/summary
+      - type: rewrite
+        source: /gateway/api/v1/measurements/estimated-cost
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/estimated-cost
+      - type: rewrite
+        source: /gateway/api/v1/measurements/grouped-history
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/grouped-history
+      - type: rewrite
+        source: /gateway/api/v1/measurements/compare-periods
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/compare-periods
+      - type: rewrite
+        source: /gateway/api/v1/measurements/report
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/report
+      - type: rewrite
+        source: /gateway/api/v1/alerts
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/alerts
+      - type: rewrite
+        source: /gateway/api/v1/measurements/recommendations
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/recommendations
+      - type: rewrite
+        source: /gateway/api/v1/measurements/savings-evaluation
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/savings-evaluation
+      - type: rewrite
+        source: /gateway/api/v1/system/health
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/system/health
+      - type: rewrite
+        source: /gateway/api/v1/measurements/742e4cd8-997b-4303-b347-6768642aea67
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/742e4cd8-997b-4303-b347-6768642aea67
+      - type: rewrite
+        source: /gateway/api/v1/measurements/e7a11520-3a48-4bf6-9ccc-1000ac39eed7
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/e7a11520-3a48-4bf6-9ccc-1000ac39eed7
+      - type: rewrite
+        source: /gateway/api/v1/measurements/169c9508-f21b-40da-98b6-f448d11830fd
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/169c9508-f21b-40da-98b6-f448d11830fd
+      - type: rewrite
+        source: /gateway/api/v1/measurements/5f55afbd-4323-433a-9e94-649126ca0a02
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/5f55afbd-4323-433a-9e94-649126ca0a02
+      - type: rewrite
+        source: /gateway/api/v1/measurements/4998daf8-bc89-4696-9cd4-08dbb02e658a
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/4998daf8-bc89-4696-9cd4-08dbb02e658a
+      - type: rewrite
+        source: /gateway/api/v1/measurements/0e05fddc-6353-4a5d-a4aa-7ae68cb7166f
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/0e05fddc-6353-4a5d-a4aa-7ae68cb7166f
+      - type: rewrite
+        source: /gateway/api/v1/measurements/f0e6f33c-0777-424e-bf4d-c724377a6fa9
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/f0e6f33c-0777-424e-bf4d-c724377a6fa9
+      - type: rewrite
+        source: /gateway/api/v1/measurements/90ea3128-ffe9-4432-a873-cf218f37adbe
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/90ea3128-ffe9-4432-a873-cf218f37adbe
+      - type: rewrite
+        source: /gateway/api/v1/measurements/e0bd4711-6b8e-43cd-9aac-0b7ea0b4c660
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/e0bd4711-6b8e-43cd-9aac-0b7ea0b4c660
+      - type: rewrite
+        source: /gateway/api/v1/measurements/66ea3f05-6c97-4be0-9810-8e00c28c3ab2
+        destination: https://smartenergy-tf1-api-gateway-jf5q.onrender.com/api/v1/measurements/66ea3f05-6c97-4be0-9810-8e00c28c3ab2
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
