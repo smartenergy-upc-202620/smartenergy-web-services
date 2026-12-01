@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {writeFileSync,mkdirSync} from 'node:fs';
 const BASE='http://127.0.0.1:3000/api/v1',OP=process.env.SMARTENERGY_TEST_TOKEN;
 assert.ok(OP&&process.env.SMARTENERGY_PRIVATE_SCOPE==='true');
@@ -53,9 +54,14 @@ try{
  assert.deepEqual((await req('A own devices','/devices',{auth:a.token})).map(d=>d.deviceId),[da.deviceId]);
  assert.deepEqual((await req('B own devices','/devices',{auth:b.token})).map(d=>d.deviceId),[db.deviceId]);
  const empty=await req('A allocated device empty','/measurements/summary?deviceId='+da.deviceId,{auth:a.token});assert.equal(empty.totalMeasurements,0);
- const reading=(deviceId,consumptionKwh)=>({deviceId,consumptionKwh,measuredAt:new Date().toISOString()});
+ const reading=(deviceId,consumptionKwh)=>({deviceId,consumptionKwh,measuredAt:new Date().toISOString(),operationId:randomUUID()});
  await req('ordinary user cannot ingest','/operator/monitoring/readings',{auth:a.token,method:'POST',body:reading(da.deviceId,9),expected:403});
- const pa=await req('operator records A','/operator/monitoring/readings',{auth:OP,method:'POST',body:reading(da.deviceId,9),expected:201});
+ const operationA=reading(da.deviceId,9);
+ const pa=await req('operator records A','/operator/monitoring/readings',{auth:OP,method:'POST',body:operationA,expected:201});
+ const again=await req('idempotent operation replay','/operator/monitoring/readings',{auth:OP,method:'POST',body:operationA,expected:201});
+ assert.deepEqual(again,pa);
+ await req('same operation different payload denied','/operator/monitoring/readings',{auth:OP,method:'POST',body:{...operationA,consumptionKwh:10},expected:409});
+ await req('operation ID required in private scope','/operator/monitoring/readings',{auth:OP,method:'POST',body:{deviceId:da.deviceId,consumptionKwh:2,measuredAt:new Date().toISOString()},expected:400});
  const pb=await req('operator records B','/operator/monitoring/readings',{auth:OP,method:'POST',body:reading(db.deviceId,7),expected:201});
  assert.equal(pa.alertEvaluationStatus,'completed');assert.equal(pb.alertEvaluationStatus,'completed');
  assert.ok(pa.evaluation.alerts.length&&pb.evaluation.alerts.length);
@@ -65,7 +71,7 @@ try{
   for(const p of ['/measurements','/measurements/summary','/measurements/estimated-cost','/measurements/grouped-history','/measurements/report','/measurements/recommendations','/measurements/savings-evaluation','/measurements/compare-periods'])await req('cross tenant '+u.id.slice(0,8)+' '+p,p+'?deviceId='+other.deviceId,{auth:u.token,expected:403});
   await req('missing filter cannot aggregate other devices','/measurements/summary',{auth:u.token,expected:403});
  }
- const aa=await req('A own alerts','/alerts',{auth:a.token}),ab=await req('B own alerts','/alerts',{auth:b.token});assert.ok(aa.length&&ab.length);assert.ok(aa.every(x=>x.deviceId===da.deviceId)&&ab.every(x=>x.deviceId===db.deviceId));
+ const aa=await req('A own alerts','/alerts',{auth:a.token}),ab=await req('B own alerts','/alerts',{auth:b.token});assert.equal(aa.length,1);assert.equal(ab.length,1);assert.ok(aa.every(x=>x.deviceId===da.deviceId)&&ab.every(x=>x.deviceId===db.deviceId));
  await req('A cannot read B measurement UUID','/measurements/'+pb.measurement.id,{auth:a.token,expected:404});
  await req('B cannot read A alert UUID','/alerts/'+pa.evaluation.alerts[0].id,{auth:b.token,expected:404});
  const encoded='%'+pb.measurement.id.charCodeAt(0).toString(16)+pb.measurement.id.slice(1);
