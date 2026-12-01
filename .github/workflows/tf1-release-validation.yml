@@ -1,7 +1,7 @@
 name: TF1 release validation
 on:
   pull_request:
-    branches: [develop, release/tf1-v1.0.0, release/tf1-v1.0.1, release/tf1-v1.0.2]
+    branches: [develop, release/tf1-v1.0.0, release/tf1-v1.0.1, release/tf1-v1.0.2, release/tf1-v1.1.0]
   workflow_dispatch:
 concurrency:
   group: tf1-validation-${{ github.ref }}
@@ -110,6 +110,7 @@ jobs:
             sleep 1
           done
           /tmp/tf1-browser-venv/bin/python scripts/tf1-private-browser.py
+          /tmp/tf1-browser-venv/bin/python scripts/tf1-stability-browser.py
       - name: Preserve browser evidence
         if: always()
         uses: actions/upload-artifact@v4
