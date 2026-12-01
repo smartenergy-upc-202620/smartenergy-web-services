@@ -1,3 +1,5 @@
+import { UpdateAlertRuleUseCase } from './application/use-cases/update-alert-rule.use-case';
+import { UpdateAlertRuleController } from './interfaces/http/controllers/update-alert-rule.controller';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
@@ -31,8 +33,9 @@ import { AlertsController } from './interfaces/http/controllers/alerts.controlle
     postgresTypeOrmModule(ALERTING_SCHEMA, ALERTING_ORM_ENTITIES),
     TypeOrmModule.forFeature(ALERTING_ORM_ENTITIES),
   ],
-  controllers: [DatabaseReadinessController, AlertRulesController, AlertsController],
+  controllers: [UpdateAlertRuleController, DatabaseReadinessController, AlertRulesController, AlertsController],
   providers: [
+    UpdateAlertRuleUseCase,
     CreateAlertRuleUseCase,
     ListAlertRulesUseCase,
     EvaluateMeasurementForAlertsUseCase,

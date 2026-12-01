@@ -1,6 +1,9 @@
-import { Controller, Get, Post, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Put, Req, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
   ApiBody,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -26,6 +29,9 @@ export class AlertingRoutesController {
   constructor(private readonly proxy: DownstreamProxy) {}
 
   @Post('alert-rules')
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({type:ErrorResponseDto})
+  @ApiForbiddenResponse({type:ErrorResponseDto})
   @ApiTags('alert-rules')
   @ApiOperation({ summary: 'Create a consumption threshold alert rule' })
   @ApiBody({ type: CreateAlertRuleRequestDoc })
@@ -35,7 +41,23 @@ export class AlertingRoutesController {
     return this.proxy.forward('alert-service', req, res);
   }
 
+  @Put('alert-rules/:id')
+  @ApiTags('alert-rules')
+  @ApiBearerAuth()
+  @ApiOperation({summary:'Update an existing threshold rule (authorised operator)'})
+  @ApiParam({name:'id',format:'uuid'})
+  @ApiBody({schema:{type:'object',required:['name','thresholdKwh','active'],properties:{name:{type:'string',maxLength:120},thresholdKwh:{type:'number',minimum:0,exclusiveMinimum:true},active:{type:'boolean'}}}})
+  @ApiOkResponse({type:AlertRuleDoc})
+  @ApiBadRequestResponse({type:ErrorResponseDto})
+  @ApiNotFoundResponse({type:ErrorResponseDto})
+  @ApiUnauthorizedResponse({type:ErrorResponseDto})
+  @ApiForbiddenResponse({type:ErrorResponseDto})
+  updateRule(@Req() req:Request,@Res({passthrough:true}) res:Response){return this.proxy.forward('alert-service',req,res);}
+
   @Get('alert-rules')
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({type:ErrorResponseDto})
+  @ApiForbiddenResponse({type:ErrorResponseDto})
   @ApiTags('alert-rules')
   @ApiOperation({ summary: 'List alert rules' })
   @ApiOkResponse({ type: AlertRuleDoc, isArray: true })
@@ -44,6 +66,9 @@ export class AlertingRoutesController {
   }
 
   @Post('alerts/evaluate')
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({type:ErrorResponseDto})
+  @ApiForbiddenResponse({type:ErrorResponseDto})
   @ApiTags('alerts')
   @ApiOperation({
     summary: 'Evaluate a consumption reading against the active rules',

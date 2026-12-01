@@ -2,6 +2,9 @@ import { Controller, Get, Post, Req, Res } from '@nestjs/common';
 
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
   ApiBody,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -63,6 +66,9 @@ export class EnergyRoutesController {
   // Sprint 1 - Register energy measurement
 
   @Post()
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({type:ErrorResponseDto})
+  @ApiForbiddenResponse({type:ErrorResponseDto})
   @ApiOperation({
     summary: 'Register an energy measurement',
     description: 'Register an energy consumption measurement for a device.',
