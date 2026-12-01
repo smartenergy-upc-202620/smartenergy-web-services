@@ -4,6 +4,8 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import json, time, urllib.request, urllib.error, urllib.parse, statistics
 OUT=Path("tf1-public-evidence"); OUT.mkdir(exist_ok=True)
+RELEASE="v1.0.1"
+ALLOWED={ "demo-us08-8e6bf013-3b1","demo-us09-8e6bf013-3b1","demo-few-8e6bf013-3b1","tf1-lab-kitchen","tf1-lab-office","tf1-lab-empty" }
 BASE="https://smartenergy-tf1-api-gateway-jf5q.onrender.com"
 PORTAL="https://smartenergy-web-demo-a3ok.onrender.com"
 SERVICES={"user":"https://smartenergy-tf1-user-service-jf5q.onrender.com","energy":"https://smartenergy-tf1-energy-monitoring.onrender.com","alert":"https://smartenergy-tf1-alert-service-jf5q.onrender.com","gateway":BASE}
@@ -73,12 +75,37 @@ check("invalid-token-operator",lambda:verify("invalid-token-operator",query("ope
 check("anonymous-gateway-write",lambda:verify("anonymous-gateway-write",query("measurements"),401,method="POST",body={"consumptionKwh":-1},save=False))
 check("direct-energy-write-denied",lambda:verify("direct-energy-write-denied",SERVICES["energy"]+"/api/v1/measurements",403,method="POST",body={"consumptionKwh":-1},save=False))
 check("direct-alert-write-denied",lambda:verify("direct-alert-write-denied",SERVICES["alert"]+"/api/v1/alerts/evaluate",403,method="POST",body={"consumptionKwh":-1},save=False))
+# Audit release: tests use only missing or artificial out-of-scope identifiers.
+check("direct-energy-read-denied",lambda:verify("direct-energy-read-denied",SERVICES["energy"]+"/api/v1/measurements?deviceId="+A,403,save=False))
+check("direct-alert-read-denied",lambda:verify("direct-alert-read-denied",SERVICES["alert"]+"/api/v1/alerts",403,save=False))
+check("missing-device-denied",lambda:verify("missing-device-denied",query("measurements/summary"),403,save=False))
+check("unapproved-device-denied",lambda:verify("unapproved-device-denied",query("measurements/summary",deviceId="tf1-audit-nonexistent-scope"),403,save=False))
+check("duplicate-device-denied",lambda:verify("duplicate-device-denied",query("measurements/summary",deviceId=A)+"&deviceId="+B,403,save=False))
+check("scoped-alerts",lambda:verify("scoped-alerts",query("alerts"),assertion=lambda d:isinstance(d,list) and all(x.get("deviceId") in ALLOWED for x in d),save=False))
+check("anonymous-rules-denied",lambda:verify("anonymous-rules-denied",query("alert-rules"),401,save=False))
+check("anonymous-update-denied",lambda:verify("anonymous-update-denied",query("alert-rules/00000000-0000-4000-8000-000000000000"),401,method="PUT",body={"thresholdKwh":-1},save=False))
+def audited_contract():
+    s,d,_,_=http(BASE+"/docs-json")
+    assert s==200
+    paths=d["paths"]
+    assert "put" in paths["/api/v1/alert-rules/{id}"]
+    schemas=d["components"]["schemas"]
+    assert schemas["SavingsEvaluationDoc"]["properties"]["result"]["enum"]==["reduced","increased","no_change","insufficient_data"]
+    assert schemas["SavingRecommendationDoc"]["properties"]["estimatedSavingCost"]["nullable"] is True
+    assert any(p.get("name")=="deviceId" and p.get("required") for p in paths["/api/v1/measurements/recommendations"]["get"]["parameters"])
+    (OUT/"openapi-audited.json").write_text(json.dumps(d,indent=2),encoding="utf-8")
+check("audited-openapi",audited_contract)
 def cors():
     s,d,h,ms=http(cases[0][1],headers={"Origin":PORTAL})
     assert s==200 and any(k.lower()=="access-control-allow-origin" and v==PORTAL for k,v in h.items()),"Portal origin not allowed"
     s,d,h,ms=http(cases[0][1],headers={"Origin":"https://invalid.example.test"})
     assert not any(k.lower()=="access-control-allow-origin" and v in ("*","https://invalid.example.test") for k,v in h.items()),"Unexpected CORS origin"
 check("cors-allowlist",cors)
+def cors_put():
+    s,_,h,_=http(query("alert-rules/00000000-0000-4000-8000-000000000000"),method="OPTIONS",headers={"Origin":PORTAL,"Access-Control-Request-Method":"PUT","Access-Control-Request-Headers":"authorization,content-type"})
+    assert s in (200,204)
+    assert any(k.lower()=="access-control-allow-methods" and "PUT" in v for k,v in h.items())
+check("cors-put-preflight",cors_put)
 def timing():
     for i in range(30):
         url=cases[[0,2,7][i%3]][1];s,d,h,ms=http(url);assert s==200;times.append(ms)
@@ -124,8 +151,13 @@ def browser():
         check("browser-errors",lambda: (_ for _ in ()).throw(AssertionError(str(errors))) if errors else None)
         b.close()
 check("browser-execution",browser)
+def portal_release_code():
+    req=urllib.request.Request(PORTAL+"/app.js",headers={"Cache-Control":"no-cache"})
+    with urllib.request.urlopen(req,timeout=60) as response: code=response.read().decode("utf-8")
+    assert "Administrar reglas existentes" in code and "Guardar cambios" in code and "operator-edit" in code
+check("portal-audited-build",portal_release_code)
 results.append({"case":"operator-valid-login-and-write","status":"BLOCKED","reason":"Requires private password and explicit controlled write; no credentials used by CI."})
-summary={"passed":sum(x["status"]=="PASS" for x in results),"failed":len(failures),"blocked":1,"results":results,"latencyMs":times,"scope":"public Render, read-only except invalid negative authorization probes"}
+summary={"release":RELEASE,"passed":sum(x["status"]=="PASS" for x in results),"failed":len(failures),"blocked":1,"results":results,"latencyMs":times,"scope":"public Render, read-only except invalid negative authorization probes"}
 (OUT/"summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
 print("FINAL",json.dumps({k:summary[k] for k in ["passed","failed","blocked"]}),flush=True)
 if failures:raise SystemExit(1)
