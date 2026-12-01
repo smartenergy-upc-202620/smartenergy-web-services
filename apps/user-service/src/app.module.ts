@@ -1,3 +1,6 @@
+import { OWNERSHIP_DIRECTORY } from './application/ports/ownership-directory.port';
+import { TypeOrmOwnershipDirectory } from './infrastructure/persistence/typeorm/repositories/typeorm-ownership-directory';
+import { OwnershipController } from './interfaces/http/controllers/ownership.controller';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -41,8 +44,9 @@ import { JwtAuthGuard } from './interfaces/http/guards/jwt-auth.guard';
       }),
     }),
   ],
-  controllers: [DatabaseReadinessController, AuthController, UsersController],
+  controllers: [DatabaseReadinessController, AuthController, UsersController, OwnershipController],
   providers: [
+    {provide:OWNERSHIP_DIRECTORY,useClass:TypeOrmOwnershipDirectory},
     RegisterUserUseCase,
     LoginUserUseCase,
     GetCurrentUserUseCase,

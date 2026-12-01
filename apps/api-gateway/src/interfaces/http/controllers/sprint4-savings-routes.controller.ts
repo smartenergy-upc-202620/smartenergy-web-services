@@ -1,6 +1,9 @@
 import { Controller, Get, Req, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
@@ -15,6 +18,9 @@ import {
   SavingsEvaluationDoc,
 } from '../dto/sprint4-response.dto';
 @ApiTags('measurements')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({type:ErrorResponseDto})
+@ApiForbiddenResponse({type:ErrorResponseDto})
 @Controller('measurements')
 export class Sprint4SavingsRoutesController {
   constructor(private readonly proxy: DownstreamProxy) {}

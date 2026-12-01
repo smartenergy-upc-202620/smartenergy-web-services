@@ -24,6 +24,9 @@ import {
 } from '../dto/gateway-docs.dto';
 
 /** Routes forwarded to the alert-service (Alerting). */
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({type:ErrorResponseDto})
+@ApiForbiddenResponse({type:ErrorResponseDto})
 @Controller()
 export class AlertingRoutesController {
   constructor(private readonly proxy: DownstreamProxy) {}

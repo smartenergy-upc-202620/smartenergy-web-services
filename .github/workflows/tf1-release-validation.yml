@@ -1,7 +1,7 @@
 name: TF1 release validation
 on:
   pull_request:
-    branches: [develop, release/tf1-v1.0.0, release/tf1-v1.0.1]
+    branches: [develop, release/tf1-v1.0.0, release/tf1-v1.0.1, release/tf1-v1.0.2]
   workflow_dispatch:
 concurrency:
   group: tf1-validation-${{ github.ref }}
@@ -57,6 +57,7 @@ jobs:
           SMARTENERGY_WRITE_KEY: isolated-ci-only-internal-key-not-for-production
           SMARTENERGY_PORTAL_ORIGINS: http://127.0.0.1:8000
           SMARTENERGY_ACADEMIC_SCOPE: 'true'
+          SMARTENERGY_PRIVATE_SCOPE: 'false'
           SMARTENERGY_PUBLIC_DEVICE_IDS: demo-us08-8e6bf013-3b1,demo-us09-8e6bf013-3b1,demo-few-8e6bf013-3b1,tf1-lab-kitchen,tf1-lab-office,tf1-lab-fridge,tf1-lab-climate,tf1-lab-empty,tf1-lab-ci
           USER_SERVICE_URL: http://127.0.0.1:3001
           ENERGY_SERVICE_URL: http://127.0.0.1:3002
@@ -83,18 +84,32 @@ jobs:
           session=$(curl -fsS -H 'Content-Type: application/json' -d '{"email":"operator-ci@example.test","password":"LocalOnlyPassword123"}' http://127.0.0.1:3001/api/v1/auth/login)
           export SMARTENERGY_TEST_TOKEN=$(printf '%s' "$session" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).accessToken')
           node dist/apps/api-gateway/main > /tmp/gateway.log 2>&1 &
+          gateway_pid=$!
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null; then break; fi
             sleep 1
           done
           curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null
           node scripts/tf1-secure-smoke.mjs
+          kill "$gateway_pid"
+          wait "$gateway_pid" || true
+          export SMARTENERGY_PRIVATE_SCOPE=true
+          export SMARTENERGY_ACADEMIC_OWNER_ID="$SMARTENERGY_OPERATOR_IDS"
+          node scripts/assign-academic-ownership.mjs
+          node scripts/assign-academic-ownership.mjs
+          node dist/apps/api-gateway/main > /tmp/gateway-private.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null
+          node scripts/tf1-private-smoke.mjs
           python -m http.server 8000 --bind 127.0.0.1 --directory web-demo >/tmp/portal.log 2>&1 &
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
             sleep 1
           done
-          /tmp/tf1-browser-venv/bin/python scripts/tf1-browser-check.py
+          /tmp/tf1-browser-venv/bin/python scripts/tf1-private-browser.py
       - name: Preserve browser evidence
         if: always()
         uses: actions/upload-artifact@v4

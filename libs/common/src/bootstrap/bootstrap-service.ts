@@ -52,7 +52,7 @@ export function configureHttpApp(
 /** Direct service writes must carry the gateway's internal key in production. */
 export function writeProtection(req: Request, res: Response, next: NextFunction): void {
   const write = ['POST','PUT','PATCH','DELETE'].includes(req.method);
-  const scope = process.env.SMARTENERGY_ACADEMIC_SCOPE === 'true';
+  const scope = process.env.SMARTENERGY_ACADEMIC_SCOPE === 'true' || process.env.SMARTENERGY_PRIVATE_SCOPE === 'true';
   // Only liveness, readiness and documentation are public downstream.
   const path = req.path ?? '';
   const publicRead = ['GET','HEAD'].includes(req.method) &&

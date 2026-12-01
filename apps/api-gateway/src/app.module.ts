@@ -1,3 +1,4 @@
+import { OwnershipRoutesController } from './interfaces/http/controllers/ownership-routes.controller';
 import { OperatorMonitoringController } from './interfaces/http/controllers/operator-monitoring.controller';
 import { Module } from '@nestjs/common';
 import { Sprint4SavingsRoutesController } from './interfaces/http/controllers/sprint4-savings-routes.controller';
@@ -18,6 +19,7 @@ import { SystemHealthController } from './interfaces/http/controllers/system-hea
   ],
   controllers: [
     IdentityRoutesController,
+    OwnershipRoutesController,
     OperatorMonitoringController,
     Sprint4SavingsRoutesController,
     EnergyRoutesController,
