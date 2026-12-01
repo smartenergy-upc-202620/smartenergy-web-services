@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 const base='http://127.0.0.1:3000/api/v1';
 const key=process.env.SMARTENERGY_WRITE_KEY;
 if(!key||!process.env.SMARTENERGY_TEST_TOKEN)throw Error('Run only on an isolated local database with test operator configuration');
 const token=process.env.SMARTENERGY_TEST_TOKEN;
-const device='tf1-lab-'+randomUUID().slice(0,12);
+const device='tf1-lab-ci';
 let passed=0;
 const readTimes=[];
 async function req(label,path,{method='GET',body,auth,expected=200,origin,host=base}={}){
@@ -28,7 +27,7 @@ await req('deny anonymous gateway write','/measurements',{method:'POST',body:rea
 await req('deny anonymous workflow','/operator/monitoring/readings',{method:'POST',body:reading,expected:401});
 await req('deny invalid JWT','/operator/monitoring/readings',{method:'POST',body:reading,expected:401,auth:'bad'});
 await req('operator permission','/operator/monitoring/access',{auth:token,origin:'http://127.0.0.1:8000'});
-await req('create threshold','/alert-rules',{method:'POST',body:{name:'TF1 isolated test '+device,thresholdKwh:5,active:true},auth:token,expected:201});
+const rule=await req('create threshold','/alert-rules',{method:'POST',body:{name:'TF1 isolated test '+device,thresholdKwh:5,active:true},auth:token,expected:201});
 let normal=await req('automatic evaluation normal','/operator/monitoring/readings',{method:'POST',body:{...reading,consumptionKwh:2},auth:token,expected:201});
 assert.equal(normal.alertEvaluationStatus,'completed');assert.equal(normal.evaluation.alerts.length,0);
 let peak=await req('automatic evaluation peak','/operator/monitoring/readings',{method:'POST',body:reading,auth:token,expected:201});
@@ -58,5 +57,20 @@ const rs=await req('US08 three strategies','/measurements/recommendations?device
 await req('US08 invalid tariff','/measurements/recommendations?deviceId='+A+'&tariffPerKwh=0',{expected:400});
 const savings=await req('US09 completed evaluation','/measurements/savings-evaluation?deviceId='+B+'&actionDate=2026-11-15T00:00:00.000Z&windowDays=7');assert.equal(savings.percentageChange,-25);assert.equal(savings.savedKwh,3);
 await req('US09 invalid window','/measurements/savings-evaluation?deviceId='+B+'&actionDate=2026-11-15T00:00:00.000Z&windowDays=0',{expected:400});
+// Compare the scope boundary and real administrative update in the isolated DB.
+await req('deny direct energy read','/measurements?deviceId='+A,{expected:403,host:'http://127.0.0.1:3002/api/v1'});
+await req('deny direct alerts read','/alerts',{expected:403,host:'http://127.0.0.1:3003/api/v1'});
+await req('deny missing device scope','/measurements/summary',{expected:403});
+await req('deny unapproved device','/measurements/summary?deviceId=private-fixture',{expected:403});
+await req('deny duplicate scope filter','/measurements/summary?deviceId='+A+'&deviceId='+B,{expected:403});
+await req('deny operator unapproved lab write','/operator/monitoring/readings',{method:'POST',body:{...reading,deviceId:'tf1-lab-unapproved'},auth:token,expected:403});
+await req('deny anonymous rules','/alert-rules',{expected:401});
+await req('deny anonymous update','/alert-rules/'+rule.id,{method:'PUT',body:{name:'not authorised',thresholdKwh:8,active:false},expected:401});
+const updated=await req('update rule','/alert-rules/'+rule.id,{method:'PUT',body:{name:'TF1 updated threshold',thresholdKwh:8,active:false},auth:token});
+assert.equal(updated.id,rule.id);assert.equal(updated.active,false);assert.equal(updated.thresholdKwh,8);assert.equal(updated.createdAt,rule.createdAt);
+const rules=await req('read persisted rule','/alert-rules',{auth:token});assert.ok(rules.some(x=>x.id===rule.id&&x.active===false&&x.thresholdKwh===8));
+const silent=await req('inactive rule not triggered','/operator/monitoring/readings',{method:'POST',body:reading,auth:token,expected:201});assert.equal(silent.evaluation.alerts.length,0);
+const preserved=await req('historic alert preserved','/alerts');assert.ok(preserved.some(a=>a.deviceId===device));
+await req('restore active test rule','/alert-rules/'+rule.id,{method:'PUT',body:{name:'TF1 isolated test '+device,thresholdKwh:5,active:true},auth:token});
 readTimes.sort((a,b)=>a-b);
 console.log(JSON.stringify({requestsPassed:passed,device,complete:true,localReadLatency:{count:readTimes.length,p95Ms:readTimes[Math.max(0,Math.ceil(readTimes.length*.95)-1)],maxMs:readTimes.at(-1),targetMs:2000,scope:'isolated CI, not Render'}},null,2));
