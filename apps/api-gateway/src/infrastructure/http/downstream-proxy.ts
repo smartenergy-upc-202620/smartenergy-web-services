@@ -106,7 +106,10 @@ export class DownstreamProxy {
     const url = new URL(request.originalUrl, this.baseUrls[service]);
     if (url.origin !== new URL(this.baseUrls[service]).origin) throw new BadRequestException('Invalid downstream path');
     const scoped = service !== 'user-service' ? this.academicDevices() : null;
-    const path = url.pathname.replace(/\/$/, '').toLowerCase();
+    let path: string;
+    try { path = decodeURIComponent(url.pathname).replace(/\/$/, '').toLowerCase(); }
+    catch { throw new BadRequestException('Invalid downstream path'); }
+    if (scoped && (path.includes('%') || path.includes('\\') || path.includes('//'))) throw new BadRequestException('Invalid downstream path');
     if (hasBody && service !== 'user-service') Object.assign(headers, await this.operatorHeaders(request.headers.authorization));
     if (scoped) {
       const key = process.env.SMARTENERGY_WRITE_KEY;
