@@ -34,7 +34,7 @@ import {
 
 const DEVICE_FILTER = {
   name: 'deviceId',
-  required: false,
+  required: true,
   type: String,
   example: 'device-001',
   description: 'Filter energy measurements by device identifier.',
@@ -59,6 +59,9 @@ const TO_FILTER = {
 } as const;
 
 @ApiTags('measurements')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({type:ErrorResponseDto})
+@ApiForbiddenResponse({type:ErrorResponseDto})
 @Controller('measurements')
 export class EnergyRoutesController {
   constructor(private readonly proxy: DownstreamProxy) {}
@@ -95,8 +98,8 @@ export class EnergyRoutesController {
   @ApiOperation({
     summary: 'List energy measurements, most recent first',
     description:
-      'Retrieve the energy consumption history with optional ' +
-      'deviceId, from and to filters. Date boundaries are inclusive.',
+      'Retrieve the energy consumption history with a required owned ' +
+      'deviceId and optional from and to filters. Date boundaries are inclusive.',
   })
   @ApiQuery(DEVICE_FILTER)
   @ApiQuery(FROM_FILTER)
@@ -123,7 +126,7 @@ export class EnergyRoutesController {
     summary: 'Consumption summary (count, total, average)',
     description:
       'Retrieve the consumption summary for a device or date range. ' +
-      'Supports optional deviceId, from and to filters.',
+      'Requires an owned deviceId; from and to are optional.',
   })
   @ApiQuery(DEVICE_FILTER)
   @ApiQuery(FROM_FILTER)
@@ -150,7 +153,7 @@ export class EnergyRoutesController {
     description:
       'Estimate energy consumption cost using registered measurements ' +
       'and a configurable reference tariff in PEN per kWh. ' +
-      'Supports optional deviceId, from and to filters.',
+      'Requires an owned deviceId; from and to are optional.',
   })
   @ApiQuery(DEVICE_FILTER)
   @ApiQuery(FROM_FILTER)
@@ -183,7 +186,7 @@ export class EnergyRoutesController {
     summary: 'Get grouped energy consumption history',
     description:
       'Retrieve energy consumption grouped by day, week or month. ' +
-      'Supports optional device and UTC date filters.',
+      'Requires an owned deviceId; UTC date filters are optional.',
   })
   @ApiQuery(DEVICE_FILTER)
   @ApiQuery(FROM_FILTER)
