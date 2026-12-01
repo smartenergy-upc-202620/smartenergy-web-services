@@ -18,6 +18,7 @@ def login(p,email,password):
  expect(p.locator("#view").get_by_text("Perfil autenticado",exact=True)).to_be_visible(timeout=45000)
  expect(p.locator("#session")).to_contain_text(email)
 def select_reading(p,label,value):
+ p.wait_for_function("adminPending.length === 0",timeout=45000)
  p.locator("#operator-reading select[name=deviceId]").select_option(label=label,timeout=45000)
  p.locator("#operator-reading input[name=consumptionKwh]").fill(str(value))
  p.get_by_role("button",name="Registrar y evaluar",exact=True).click()
@@ -31,23 +32,68 @@ try:
   login(a,"tenant-a@example.test","IsolatedOnlyPass123")
   login(u,"tenant-b@example.test","IsolatedOnlyPass123")
   login(op,"operator-ci@example.test","LocalOnlyPassword123")
+  a.bring_to_front()
+  a.wait_for_function("!document.hidden",timeout=45000)
   nav(a,"alertas","Alertas registradas")
+  a.wait_for_function("seenAlerts !== null && seenAlerts.size === 1",timeout=45000)
+  u.bring_to_front()
+  u.wait_for_function("!document.hidden",timeout=45000)
   nav(u,"alertas","Alertas registradas")
+  u.wait_for_function("seenAlerts !== null && seenAlerts.size === 1",timeout=45000)
   expect(a.locator("#view")).to_contain_text("Cocina A")
   expect(u.locator("#view")).to_contain_text("Oficina B")
-  a.wait_for_function("seenAlerts !== null",timeout=45000)
-  u.wait_for_function("seenAlerts !== null",timeout=45000)
+  baseline_a=set(a.evaluate("Array.from(seenAlerts)"))
+  baseline_b=set(u.evaluate("Array.from(seenAlerts)"))
+  assert baseline_a.isdisjoint(baseline_b)
+  op.bring_to_front()
   nav(op,"operador","Operador autorizado")
-  select_reading(op,"Oficina B · tenant-b@example.test",8)
+  with op.expect_response(lambda r: r.url==API+"operator/monitoring/readings" and r.request.method=="POST",timeout=45000) as recorded:
+   select_reading(op,"Oficina B · tenant-b@example.test",8)
+  response=recorded.value
+  assert response.status==201, "operator reading not persisted"
+  result=response.json()
+  assert result["measurement"]["deviceId"]==response.request.post_data_json["deviceId"]
+  assert result["measurement"]["consumptionKwh"]==8
+  assert result["alertEvaluationStatus"]=="completed"
+  generated={x["id"] for x in result["evaluation"]["alerts"]}
+  assert generated and generated.isdisjoint(baseline_b), "backend did not generate a new alert"
+  # Separate diagnostic: verify the actual tenant-scoped API response without changing the UI.
+  def scoped_alert_ids(p):
+   token=p.evaluate("accountToken")
+   r=p.request.get(API+"alerts",headers={"Authorization":"Bearer "+token})
+   assert r.status==200
+   return {x["id"] for x in r.json()}
+  assert generated.issubset(scoped_alert_ids(u)), "new alert absent from tenant B API"
+  assert scoped_alert_ids(a)==baseline_a, "tenant A API changed unexpectedly"
   expect(op.get_by_text("Evaluación completada",exact=True)).to_be_visible(timeout=45000)
   u.bring_to_front()
+  u.wait_for_function("!document.hidden",timeout=45000)
+  print("STABILITY: confirmed persisted tenant B alert and tenant A isolation before UI assertion",flush=True)
   expect(u.locator("#notice")).to_contain_text("Nueva alerta de consumo",timeout=45000)
   expect(u.locator("#view")).to_contain_text("Alertas registradas · 2",timeout=45000)
   expect(u.locator("#notice")).to_contain_text("Oficina B")
   expect(a.locator("#view")).not_to_contain_text("Oficina B")
   expect(a.locator("#notice")).not_to_contain_text("Oficina B")
+  expect(u.locator("#nav a[href='#alertas'] .alert-count")).to_have_text(str(len(generated)))
+  assert generated.issubset(set(u.evaluate("Array.from(seenAlerts)")))
   u.screenshot(path=str(OUT/"automatic-private-alert.png"),full_page=True)
   passed("three real browser sessions; B receives own new alert without manual refresh")
+  u.locator("[data-dismiss-notice]").click()
+  with u.expect_response(lambda r: r.url==API+"alerts" and r.request.method=="GET" and r.status==200,timeout=45000):
+   pass
+  u.wait_for_function("!monitorBusy",timeout=45000)
+  expect(u.locator("#notice")).to_be_empty()
+  expect(u.locator("#nav a[href='#alertas'] .alert-count")).to_have_text(str(len(generated)))
+  passed("subsequent polling does not repeat dismissed notification")
+  a.bring_to_front()
+  a.wait_for_function("!document.hidden",timeout=45000)
+  with a.expect_response(lambda r: r.url==API+"alerts" and r.request.method=="GET" and r.status==200,timeout=45000):
+   pass
+  a.wait_for_function("!monitorBusy",timeout=45000)
+  expect(a.locator("#notice")).to_be_empty()
+  assert set(a.evaluate("Array.from(seenAlerts)"))==baseline_a
+  passed("tenant A remains isolated after its own automatic refresh")
+  u.bring_to_front()
   nav(u,"panel","Consumo acumulado")
   expect(u.locator("#view .metric").filter(has_text="Consumo acumulado")).to_contain_text("15 kWh")
   passed("automatic alert consistent with updated private consumption")
@@ -113,16 +159,27 @@ try:
   passed("directory remains available when rule read is unavailable (injected)")
   u.locator("[data-global-logout]").click()
   expect(u.locator("#account-login")).to_be_visible()
-  assert u.evaluate("monitorUntil===0 && seenAlerts===null && unreadAlerts.size===0")
+  assert u.evaluate("monitorUntil===0 && monitorTimer===null && monitorAbort===null && !monitorBusy && seenAlerts===null && unreadAlerts.size===0")
   expect(u.locator("#notice")).to_be_empty()
   login(u,"tenant-a@example.test","IsolatedOnlyPass123")
   nav(u,"alertas","Alertas registradas")
   expect(u.locator("#view")).to_contain_text("Cocina A")
   expect(u.locator("#view")).not_to_contain_text("Oficina B")
   passed("logout clears monitor and cross-account data")
+  expect(u.locator("#notice")).to_be_empty()
   assert not errors,errors
   passed("no uncaught Chromium errors")
   b.close()
+except Exception:
+ # Capture safe diagnostics only; never record tokens, credentials, or raw request headers.
+ for name,p in (("tenant-a",a),("tenant-b",u),("operator",op)):
+  try:
+   state=p.evaluate("({hidden:document.hidden,route:current,sessionGeneration,monitorUntil,monitorBusy,scheduled:monitorTimer!==null,seenCount:seenAlerts?.size??null,unreadCount:unreadAlerts.size,notice:document.querySelector('#notice')?.innerText??''})")
+   print("STABILITY DIAGNOSTIC",name,json.dumps(state),flush=True)
+   p.screenshot(path=str(OUT/(name+"-failure.png")),full_page=True)
+  except Exception as diagnostic_error:
+   print("STABILITY DIAGNOSTIC unavailable",name,type(diagnostic_error).__name__,flush=True)
+ raise
 finally:
  (OUT/"stability-browser.json").write_text(json.dumps(results,indent=2),encoding="utf-8")
 print(json.dumps({"stabilityBrowserPassed":len(results),"failed":0}))
