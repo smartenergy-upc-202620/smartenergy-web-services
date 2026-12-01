@@ -1,12 +1,14 @@
 import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOperation, ApiProperty, ApiTags, ApiUnauthorizedResponse, ApiForbiddenResponse, ApiServiceUnavailableResponse } from '@nestjs/swagger';
-import { IsISO8601, IsNumber, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags, ApiUnauthorizedResponse, ApiForbiddenResponse, ApiServiceUnavailableResponse } from '@nestjs/swagger';
+import { IsISO8601, IsOptional, IsUUID, IsNumber, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { DownstreamProxy } from '../../../infrastructure/http/downstream-proxy';
 
 export class OperatorReadingDto {
   @ApiProperty({example:'tf1-lab-kitchen'})
   @IsString() @MaxLength(100) @Matches(/^tf1-lab-[a-zA-Z0-9-]+$/)
   deviceId: string;
+  @ApiPropertyOptional({format:'uuid',description:'Required in private scope. Reuse for explicit reconciliation; never automatically retry writes.'})
+  @IsOptional() @IsUUID() operationId?:string;
   @ApiProperty({example:8.2,minimum:0,maximum:100000})
   @IsNumber({allowNaN:false,allowInfinity:false}) @Min(0) @Max(100000)
   consumptionKwh: number;
