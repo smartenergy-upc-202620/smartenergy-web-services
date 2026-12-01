@@ -4,6 +4,7 @@ import { ENERGY_ERROR_STATUSES } from './interfaces/http/error-statuses';
 
 void bootstrapService({
   module: AppModule,
+  protectWrites: true,
   serviceName: 'energy-monitoring-service',
   title: 'SmartEnergy - Energy Monitoring Service',
   description:
