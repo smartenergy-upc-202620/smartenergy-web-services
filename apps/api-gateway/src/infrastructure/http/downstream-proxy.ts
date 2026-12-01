@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import {
   Inject,
   BadRequestException,
+  ConflictException,
   MethodNotAllowedException,
   Injectable,
   ServiceUnavailableException,
@@ -224,16 +226,33 @@ export class DownstreamProxy {
   }
 
   /** A single business operation: persist first, then evaluate. Never retry writes automatically. */
-  async registerAndEvaluate(reading: {deviceId:string; consumptionKwh:number; measuredAt:string}, authorization?: string) {
+  async registerAndEvaluate(reading: {deviceId:string; consumptionKwh:number; measuredAt:string;operationId?:string}, authorization?: string) {
     const security = await this.operatorHeaders(authorization, true);
     const scoped = this.privateScope() ? await this.privateDevices(authorization) : this.academicDevices();
     if (scoped) this.verifyScopedDevice(reading.deviceId, scoped);
+    const {operationId,...payload}=reading;
+    let receipt:{operatorId:string;operationId:string;fingerprint:string}|undefined;
+    if(this.privateScope()){
+      if(!operationId)throw new BadRequestException('operationId is required');
+      const operator=await this.identity(authorization);
+      receipt={operatorId:operator.id,operationId,fingerprint:createHash('sha256').update(JSON.stringify([payload.deviceId,payload.consumptionKwh,payload.measuredAt])).digest('hex')};
+      const prior=await this.directory('reading-receipts/reserve',receipt) as {created:boolean;fingerprint:string;result:Record<string,unknown>|null};
+      if(!prior||prior.fingerprint!==receipt.fingerprint)throw new ConflictException('Operation ID already used with different reading');
+      if(prior.created!==true){
+        if(prior.result)return prior.result;
+        throw new ConflictException('Operation pending or outcome unknown; inspect persisted records before any new write');
+      }
+    }
+    const finish=async(result:Record<string,unknown>)=>{
+      if(receipt)await this.directory('reading-receipts/finish',{...receipt,result});
+      return result;
+    };
     const headers = { ...security, 'content-type': 'application/json', accept: 'application/json' };
     const send = (service: DownstreamService, path: string, body: unknown) => fetch(
       new URL(path, this.baseUrls[service]), { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
     );
     let saved: Response;
-    try { saved = await send('energy-monitoring-service', '/api/v1/measurements', reading); }
+    try { saved = await send('energy-monitoring-service', '/api/v1/measurements', payload); }
     catch { throw new ServiceUnavailableException('Measurement write outcome unknown; inspect records before retrying'); }
     if (!saved.ok) {
       if (saved.status === 400) throw new BadRequestException('Invalid measurement');
@@ -242,13 +261,15 @@ export class DownstreamProxy {
     let measurement: unknown;
     try { measurement = await saved.json(); }
     catch { throw new ServiceUnavailableException('Measurement may be saved; inspect records before retrying'); }
+    let result:Record<string,unknown>;
     try {
       const evaluated = await send('alert-service', '/api/v1/alerts/evaluate', {deviceId:reading.deviceId, consumptionKwh:reading.consumptionKwh});
       if (!evaluated.ok) throw new Error('Evaluation failed');
-      return { measurement, alertEvaluationStatus:'completed', evaluation:await evaluated.json() as unknown };
+      result={ measurement, alertEvaluationStatus:'completed', evaluation:await evaluated.json() as unknown };
     } catch {
-      return { measurement, alertEvaluationStatus:'unknown', evaluation:null, message:'Measurement persisted. Alert evaluation failed or outcome is unknown; inspect alerts before retrying.' };
+      result={ measurement, alertEvaluationStatus:'unknown', evaluation:null, message:'Measurement persisted. Alert evaluation failed or outcome is unknown; inspect alerts before retrying.' };
     }
+    return finish(result);
   }
 
   checkHealth(probe: 'health'|'readiness' = 'health'): Promise<ServiceHealth[]> {
