@@ -134,13 +134,13 @@ export class DownstreamProxy {
     }
   }
 
-  checkHealth(): Promise<ServiceHealth[]> {
+  checkHealth(probe: 'health'|'readiness' = 'health'): Promise<ServiceHealth[]> {
     return Promise.all(
       (Object.keys(this.baseUrls) as DownstreamService[]).map(
         async (service) => {
           try {
             const res = await fetch(
-              `${this.baseUrls[service]}/${API_GLOBAL_PREFIX}/health`,
+              `${this.baseUrls[service]}/${API_GLOBAL_PREFIX}/${probe}`,
               { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) },
             );
             return { service, status: res.ok ? 'up' : 'down' } as const;
