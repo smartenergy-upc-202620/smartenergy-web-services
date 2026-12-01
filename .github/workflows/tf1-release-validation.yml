@@ -1,0 +1,101 @@
+name: TF1 release validation
+on:
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+concurrency:
+  group: tf1-validation-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: smartenergy
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: smartenergy
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U smartenergy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: |
+          npm install -g pnpm@12.5.1
+          pnpm install --frozen-lockfile
+      - name: Typecheck and complete Jest suite
+        run: |
+          pnpm typecheck
+          pnpm test:cov --runInBand
+          pnpm build
+          node --check web-demo/app.js
+      - name: Install isolated browser test tools
+        run: |
+          python -m venv /tmp/tf1-browser-venv
+          /tmp/tf1-browser-venv/bin/pip install playwright==1.51.0
+          /tmp/tf1-browser-venv/bin/python -m playwright install --with-deps chromium
+      - name: Real local services and PostgreSQL regression
+        shell: bash
+        env:
+          NODE_ENV: production
+          DATABASE_URL: postgresql://smartenergy:ci-test-only@127.0.0.1:5432/smartenergy
+          DB_SSL: 'false'
+          DB_SYNCHRONIZE: 'false'
+          JWT_SECRET: local-ci-only-not-a-production-credential
+          JWT_EXPIRES_IN: 1h
+          SMARTENERGY_WRITE_KEY: isolated-ci-only-internal-key-not-for-production
+          SMARTENERGY_PORTAL_ORIGINS: http://127.0.0.1:8000
+          USER_SERVICE_URL: http://127.0.0.1:3001
+          ENERGY_SERVICE_URL: http://127.0.0.1:3002
+          ALERT_SERVICE_URL: http://127.0.0.1:3003
+        run: |
+          set -euo pipefail
+          pnpm migration:run:all
+          node dist/apps/user-service/main > /tmp/user.log 2>&1 &
+          node dist/apps/energy-monitoring-service/main > /tmp/energy.log 2>&1 &
+          node dist/apps/alert-service/main > /tmp/alert.log 2>&1 &
+          trap 'jobs -pr | xargs -r kill || true' EXIT
+          for port in 3001 3002 3003; do
+            for i in $(seq 1 60); do
+              if curl -fsS "http://127.0.0.1:$port/api/v1/health" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "http://127.0.0.1:$port/api/v1/health" >/dev/null
+          done
+          account='{"email":"operator-ci@example.test","password":"LocalOnlyPassword123","role":"BUSINESS_ADMIN"}'
+          profile=$(curl -fsS -H 'Content-Type: application/json' -d "$account" http://127.0.0.1:3001/api/v1/auth/register)
+          export SMARTENERGY_OPERATOR_IDS=$(printf '%s' "$profile" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).id')
+          session=$(curl -fsS -H 'Content-Type: application/json' -d '{"email":"operator-ci@example.test","password":"LocalOnlyPassword123"}' http://127.0.0.1:3001/api/v1/auth/login)
+          export SMARTENERGY_TEST_TOKEN=$(printf '%s' "$session" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).accessToken')
+          node dist/apps/api-gateway/main > /tmp/gateway.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null
+          node scripts/tf1-secure-smoke.mjs
+          python -m http.server 8000 --bind 127.0.0.1 --directory web-demo >/tmp/portal.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          /tmp/tf1-browser-venv/bin/python scripts/tf1-browser-check.py
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-browser-evidence
+          path: tf1-browser-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

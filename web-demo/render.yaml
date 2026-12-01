@@ -1,0 +1,23 @@
+# Candidate frontend. Direct API access requires the explicit gateway CORS origin.
+# Do not apply before validating operator configuration and all services.
+services:
+  - type: web
+    name: smartenergy-web-demo
+    runtime: static
+    branch: feature/tf1-technical-hardening
+    autoDeployTrigger: off
+    buildCommand: node --check web-demo/app.js
+    staticPublishPath: ./web-demo
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://smartenergy-tf1-api-gateway-jf5q.onrender.com; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"

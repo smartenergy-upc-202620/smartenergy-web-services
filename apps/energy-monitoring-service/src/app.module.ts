@@ -7,6 +7,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   AppConfigModule,
   HealthModule,
+  DatabaseReadinessController,
   postgresTypeOrmModule,
 } from '@app/common';
 
@@ -50,7 +51,7 @@ import { EnergyMeasurementsController } from './interfaces/http/controllers/ener
     TypeOrmModule.forFeature(ENERGY_MONITORING_ORM_ENTITIES),
   ],
 
-  controllers: [Sprint4SavingsController, EnergyMeasurementsController],
+  controllers: [DatabaseReadinessController, Sprint4SavingsController, EnergyMeasurementsController],
 
   providers: [
     CreateEnergyMeasurementUseCase,

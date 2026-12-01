@@ -1,0 +1,206 @@
+{
+  "summary": {
+    "totalMeasurements": 5,
+    "totalConsumptionKwh": 18,
+    "averageConsumptionKwh": 3.6
+  },
+  "measurements": [
+    {
+      "id": "742e4cd8-997b-4303-b347-6768642aea67",
+      "deviceId": "demo-us08-8e6bf013-3b1",
+      "consumptionKwh": 9,
+      "measuredAt": "2026-11-06T20:00:00.000Z"
+    },
+    {
+      "id": "e7a11520-3a48-4bf6-9ccc-1000ac39eed7",
+      "deviceId": "demo-us08-8e6bf013-3b1",
+      "consumptionKwh": 2.5,
+      "measuredAt": "2026-11-05T08:00:00.000Z"
+    },
+    {
+      "id": "169c9508-f21b-40da-98b6-f448d11830fd",
+      "deviceId": "demo-us08-8e6bf013-3b1",
+      "consumptionKwh": 2.5,
+      "measuredAt": "2026-11-04T08:00:00.000Z"
+    },
+    {
+      "id": "5f55afbd-4323-433a-9e94-649126ca0a02",
+      "deviceId": "demo-us08-8e6bf013-3b1",
+      "consumptionKwh": 2,
+      "measuredAt": "2026-11-03T15:00:00.000Z"
+    },
+    {
+      "id": "4998daf8-bc89-4696-9cd4-08dbb02e658a",
+      "deviceId": "demo-us08-8e6bf013-3b1",
+      "consumptionKwh": 2,
+      "measuredAt": "2026-11-02T15:00:00.000Z"
+    }
+  ],
+  "cost": {
+    "totalMeasurements": 5,
+    "totalConsumptionKwh": 18,
+    "tariffPerKwh": 0.7,
+    "estimatedCost": 12.6,
+    "currency": "PEN"
+  },
+  "history": {
+    "granularity": "day",
+    "totalMeasurements": 5,
+    "totalConsumptionKwh": 18,
+    "hasData": true,
+    "periods": [
+      {
+        "period": "2026-11-02",
+        "totalMeasurements": 1,
+        "totalConsumptionKwh": 2
+      },
+      {
+        "period": "2026-11-03",
+        "totalMeasurements": 1,
+        "totalConsumptionKwh": 2
+      },
+      {
+        "period": "2026-11-04",
+        "totalMeasurements": 1,
+        "totalConsumptionKwh": 2.5
+      },
+      {
+        "period": "2026-11-05",
+        "totalMeasurements": 1,
+        "totalConsumptionKwh": 2.5
+      },
+      {
+        "period": "2026-11-06",
+        "totalMeasurements": 1,
+        "totalConsumptionKwh": 9
+      }
+    ]
+  },
+  "compare": {
+    "deviceId": "demo-us09-8e6bf013-3b1",
+    "baseline": {
+      "from": "2026-11-08T00:00:00.000Z",
+      "to": "2026-11-14T23:59:59.999Z",
+      "totalMeasurements": 2,
+      "totalConsumptionKwh": 12,
+      "hasData": true
+    },
+    "comparison": {
+      "from": "2026-11-15T00:00:00.000Z",
+      "to": "2026-11-21T23:59:59.999Z",
+      "totalMeasurements": 2,
+      "totalConsumptionKwh": 9,
+      "hasData": true
+    },
+    "hasSufficientData": true,
+    "differenceKwh": -3,
+    "percentageChange": -25,
+    "trend": "decrease",
+    "message": "Energy consumption decreased."
+  },
+  "report": {
+    "period": "month",
+    "from": "2026-11-01T00:00:00.000Z",
+    "to": "2026-11-30T23:59:59.999Z",
+    "deviceId": "demo-us09-8e6bf013-3b1",
+    "totalMeasurements": 4,
+    "totalConsumptionKwh": 21,
+    "averageConsumptionKwh": 5.25,
+    "hasData": true
+  },
+  "alerts": [
+    {
+      "id": "eee17807-17b8-4e2b-9776-baa009521d96",
+      "ruleId": "78123552-46f3-4972-8ed3-f48eb142cfba",
+      "deviceId": "demo-us08-8e6bf013-3b1",
+      "consumptionKwh": 9,
+      "message": "Device \"demo-us08-8e6bf013-3b1\" consumed 9 kWh, exceeding the 5 kWh threshold of rule \"Demo 8e6bf013-3b1\"",
+      "createdAt": "2026-12-01T01:15:28.607Z"
+    }
+  ],
+  "recommendations": {
+    "deviceId": "demo-us08-8e6bf013-3b1",
+    "analyzedMeasurements": 5,
+    "totalConsumptionKwh": 18,
+    "hasSufficientData": true,
+    "recommendations": [
+      {
+        "id": "fe0d5075-9093-41d5-a25e-d87db50d7325",
+        "deviceId": "demo-us08-8e6bf013-3b1",
+        "type": "INCREASING_TREND",
+        "message": "Review equipment and habits responsible for the increasing consumption trend.",
+        "estimatedSavingKwh": 7.167,
+        "priority": "high",
+        "generatedAt": "2026-12-01T01:15:28.948Z",
+        "estimatedSavingCost": 5.02,
+        "currency": "PEN"
+      },
+      {
+        "id": "cdc8b5b0-7556-4d20-aa0f-27c051ac811d",
+        "deviceId": "demo-us08-8e6bf013-3b1",
+        "type": "PEAK_CONSUMPTION",
+        "message": "Stagger the use of high-consumption equipment to avoid consumption peaks.",
+        "estimatedSavingKwh": 5.4,
+        "priority": "high",
+        "generatedAt": "2026-12-01T01:15:28.948Z",
+        "estimatedSavingCost": 3.78,
+        "currency": "PEN"
+      },
+      {
+        "id": "ddf413c1-aabe-48fe-a6ba-01d80dcc5a88",
+        "deviceId": "demo-us08-8e6bf013-3b1",
+        "type": "OFF_HOURS_CONSUMPTION",
+        "message": "Review equipment running between 23:00 and 06:00 (Lima time).",
+        "estimatedSavingKwh": 0.5,
+        "priority": "low",
+        "generatedAt": "2026-12-01T01:15:28.948Z",
+        "estimatedSavingCost": 0.35,
+        "currency": "PEN"
+      }
+    ],
+    "message": "Saving recommendations generated."
+  },
+  "evaluation": {
+    "deviceId": "demo-us09-8e6bf013-3b1",
+    "actionDate": "2026-11-15T00:00:00.000Z",
+    "windowDays": 7,
+    "before": {
+      "from": "2026-11-08T00:00:00.000Z",
+      "to": "2026-11-14T23:59:59.999Z",
+      "totalMeasurements": 2,
+      "totalConsumptionKwh": 12,
+      "hasData": true
+    },
+    "after": {
+      "from": "2026-11-15T00:00:00.000Z",
+      "to": "2026-11-21T23:59:59.999Z",
+      "totalMeasurements": 2,
+      "totalConsumptionKwh": 9,
+      "hasData": true
+    },
+    "hasSufficientData": true,
+    "differenceKwh": -3,
+    "percentageChange": -25,
+    "savedKwh": 3,
+    "result": "reduced",
+    "message": "Energy consumption decreased by 25% after the saving action (3 kWh saved)."
+  },
+  "health": {
+    "status": "ok",
+    "services": [
+      {
+        "service": "user-service",
+        "status": "up"
+      },
+      {
+        "service": "energy-monitoring-service",
+        "status": "up"
+      },
+      {
+        "service": "alert-service",
+        "status": "up"
+      }
+    ]
+  },
+  "source": "37 HTTP checks, SmartEnergy_TF1_Evidencias_Render_Sanitizadas.zip, 2026-12-01T01:15:28.579Z. Only synthetic data."
+}

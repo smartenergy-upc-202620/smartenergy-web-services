@@ -10,11 +10,11 @@ import { DownstreamProxy } from '../../../infrastructure/http/downstream-proxy';
 import { SystemHealthDoc } from '../dto/gateway-docs.dto';
 
 @ApiTags('health')
-@Controller('system/health')
+@Controller('system')
 export class SystemHealthController {
   constructor(private readonly proxy: DownstreamProxy) {}
 
-  @Get()
+  @Get('health')
   @ApiOperation({ summary: 'Health of the three downstream services' })
   @ApiOkResponse({ type: SystemHealthDoc, description: 'All services up' })
   @ApiServiceUnavailableResponse({
@@ -28,5 +28,16 @@ export class SystemHealthController {
     const allUp = services.every((s) => s.status === 'up');
     res.status(allUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
     return { status: allUp ? 'ok' : 'degraded', services };
+  }
+
+  @Get('readiness')
+  @ApiOperation({summary:'Readiness of downstream services and PostgreSQL connections'})
+  @ApiOkResponse({type:SystemHealthDoc})
+  @ApiServiceUnavailableResponse({type:SystemHealthDoc})
+  async readiness(@Res({passthrough:true}) res:Response):Promise<SystemHealthDoc> {
+    const services=await this.proxy.checkHealth('readiness');
+    const allUp=services.every(s=>s.status==='up');
+    res.status(allUp?HttpStatus.OK:HttpStatus.SERVICE_UNAVAILABLE);
+    return {status:allUp?'ok':'degraded',services};
   }
 }
