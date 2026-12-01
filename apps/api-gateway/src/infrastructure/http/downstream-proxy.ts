@@ -74,6 +74,59 @@ export class DownstreamProxy {
     return { 'x-smartenergy-write-key': key };
   }
 
+  private privateScope():boolean { return process.env.SMARTENERGY_PRIVATE_SCOPE === 'true'; }
+  private internalKey():string {
+    const key=process.env.SMARTENERGY_WRITE_KEY;
+    if(!key||key.length<32)throw new ServiceUnavailableException('Internal access unavailable');
+    return key;
+  }
+  async identity(authorization?:string):Promise<{id:string;email:string;role:string}> {
+    if(!authorization||!/^Bearer [^\s]+$/i.test(authorization))throw new UnauthorizedException('Authentication required');
+    let r:Response;
+    try{r=await fetch(new URL('/api/v1/users/me',this.baseUrls['user-service']),{headers:{authorization},signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS),redirect:'error'})}
+    catch{throw new ServiceUnavailableException('Identity verification unavailable')}
+    if(r.status===401||r.status===404)throw new UnauthorizedException('Invalid session');
+    if(!r.ok)throw new ServiceUnavailableException('Identity verification unavailable');
+    const user=await r.json() as {id:string;email:string;role:string};
+    if(!user.id)throw new UnauthorizedException('Invalid session');
+    return user;
+  }
+  private isOperator(id:string):boolean {
+    return (process.env.SMARTENERGY_OPERATOR_IDS??'').split(',').map(x=>x.trim()).includes(id);
+  }
+  private async directory(path:string,body?:unknown):Promise<unknown>{
+    const key=this.internalKey();
+    let r:Response;
+    try{r=await fetch(new URL('/api/v1/internal/ownership/'+path,this.baseUrls['user-service']),{
+      method:body===undefined?'GET':'POST',headers:{'x-smartenergy-write-key':key,'content-type':'application/json',accept:'application/json'},
+      body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS),redirect:'error'
+    })}catch{throw new ServiceUnavailableException('Ownership directory unavailable')}
+    if(r.status===404)throw new NotFoundException('User not found');
+    if(r.status===400||r.status===403)throw new BadRequestException('Invalid directory request');
+    if(!r.ok)throw new ServiceUnavailableException('Ownership directory unavailable');
+    return r.json();
+  }
+  private async ownedDevices(owner?:string):Promise<Array<{deviceId:string;ownerId:string;label:string}>>{
+    const data=await this.directory('devices'+(owner?'?ownerId='+encodeURIComponent(owner):''));
+    if(!Array.isArray(data)||data.some(d=>!d||typeof d.deviceId!=='string'||typeof d.ownerId!=='string'||typeof d.label!=='string'))throw new ServiceUnavailableException('Invalid ownership response');
+    if(owner&&data.some(d=>d.ownerId!==owner))throw new ServiceUnavailableException('Invalid ownership response');
+    return data;
+  }
+  async myDevices(authorization?:string){
+    const user=await this.identity(authorization);
+    return this.ownedDevices(user.id);
+  }
+  async adminDirectory(kind:'users'|'devices',authorization?:string,body?:{ownerId:string;label:string}){
+    await this.operatorHeaders(authorization,true);
+    if(!this.privateScope())throw new ServiceUnavailableException('Private directory is not enabled');
+    if(kind==='devices'&&body)return this.directory('devices',body);
+    return kind==='devices'?this.ownedDevices():this.directory('users');
+  }
+  private async privateDevices(authorization?:string):Promise<Set<string>> {
+    const user=await this.identity(authorization);
+    return new Set((await this.ownedDevices(this.isOperator(user.id)?undefined:user.id)).map(d=>d.deviceId));
+  }
+
   private readonly auditLogger = new Logger(DownstreamProxy.name);
 
   private academicDevices(): Set<string> | null {
@@ -84,8 +137,8 @@ export class DownstreamProxy {
   }
 
   private denyScope(): never {
-    this.auditLogger.warn('Rejected business request outside the approved academic data scope');
-    throw new ForbiddenException('Device is outside the academic data scope');
+    this.auditLogger.warn('Rejected business request outside the authorized device scope');
+    throw new ForbiddenException('Device is outside the authorized scope');
   }
 
   private verifyScopedDevice(deviceId: unknown, allowed: Set<string>): void {
@@ -105,7 +158,7 @@ export class DownstreamProxy {
     if (hasBody) headers['content-type'] = 'application/json';
     const url = new URL(request.originalUrl, this.baseUrls[service]);
     if (url.origin !== new URL(this.baseUrls[service]).origin) throw new BadRequestException('Invalid downstream path');
-    const scoped = service !== 'user-service' ? this.academicDevices() : null;
+    const scoped = service === 'user-service' ? null : this.privateScope() ? await this.privateDevices(request.headers.authorization) : this.academicDevices();
     let path: string;
     try { path = decodeURIComponent(url.pathname).replace(/\/$/, '').toLowerCase(); }
     catch { throw new BadRequestException('Invalid downstream path'); }
@@ -147,6 +200,7 @@ export class DownstreamProxy {
       throw new ServiceUnavailableException(`${service} is unavailable`);
     }
 
+    if(this.privateScope() && service!=='user-service') response.setHeader('Cache-Control','private, no-store');
     response.status(upstream.status);
     const text = await upstream.text();
     if (!text) return undefined;
@@ -170,7 +224,7 @@ export class DownstreamProxy {
   /** A single business operation: persist first, then evaluate. Never retry writes automatically. */
   async registerAndEvaluate(reading: {deviceId:string; consumptionKwh:number; measuredAt:string}, authorization?: string) {
     const security = await this.operatorHeaders(authorization, true);
-    const scoped = this.academicDevices();
+    const scoped = this.privateScope() ? await this.privateDevices(authorization) : this.academicDevices();
     if (scoped) this.verifyScopedDevice(reading.deviceId, scoped);
     const headers = { ...security, 'content-type': 'application/json', accept: 'application/json' };
     const send = (service: DownstreamService, path: string, body: unknown) => fetch(
