@@ -8,7 +8,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17-alpine
@@ -37,6 +37,11 @@ jobs:
           pnpm test:cov --runInBand
           pnpm build
           node --check web-demo/app.js
+      - name: Install isolated browser test tools
+        run: |
+          python -m venv /tmp/tf1-browser-venv
+          /tmp/tf1-browser-venv/bin/pip install playwright==1.51.0
+          /tmp/tf1-browser-venv/bin/python -m playwright install --with-deps chromium
       - name: Real local services and PostgreSQL regression
         shell: bash
         env:
@@ -77,3 +82,17 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3000/api/v1/system/health >/dev/null
           node scripts/tf1-secure-smoke.mjs
+          python -m http.server 8000 --bind 127.0.0.1 --directory web-demo >/tmp/portal.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          /tmp/tf1-browser-venv/bin/python scripts/tf1-browser-check.py
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-browser-evidence
+          path: tf1-browser-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
