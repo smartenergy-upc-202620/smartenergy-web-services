@@ -1,0 +1,64 @@
+name: TF1 monolith versus microservices
+on:
+  pull_request:
+    branches: [release/tf1-v1.0.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tf1-architecture-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: smartenergy
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U smartenergy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://smartenergy:ci-test-only@127.0.0.1:5432/tf1_micro
+      MONOLITH_DATABASE_URL: postgresql://smartenergy:ci-test-only@127.0.0.1:5432/tf1_monolith
+      NODE_ENV: production
+      DB_SSL: 'false'
+      DB_SYNCHRONIZE: 'false'
+      JWT_SECRET: ci-test-only-jwt-not-production
+      SMARTENERGY_EXPERIMENT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install and validate original business suite
+        run: |
+          npm install -g pnpm@12.5.1
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          NODE_ENV=test pnpm test --runInBand
+          pnpm build
+          pnpm build:monolith-reference
+          node --check scripts/tf1-architecture-compare.mjs
+      - name: Create isolated databases
+        run: |
+          PGPASSWORD=ci-test-only psql -h 127.0.0.1 -U smartenergy -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE tf1_micro;'
+          PGPASSWORD=ci-test-only psql -h 127.0.0.1 -U smartenergy -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE tf1_monolith;'
+          pnpm migration:run:all
+      - name: Equivalence, latency and process failure comparison
+        run: node scripts/tf1-architecture-compare.mjs
+      - name: Preserve results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-architecture-evidence
+          path: tf1-architecture-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
