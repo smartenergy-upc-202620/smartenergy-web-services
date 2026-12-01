@@ -14,6 +14,17 @@ export class TypeOrmOwnershipDirectory implements OwnershipDirectory {
   users():Promise<DirectoryUser[]>{
     return this.db.query('SELECT id,email,role,created_at AS "createdAt" FROM identity_access.users ORDER BY created_at DESC LIMIT 200');
   }
+  async reserveReading(operatorId:string,operationId:string,fingerprint:string){
+    const rows=await this.db.query('INSERT INTO identity_access.reading_receipts(operator_id,operation_id,fingerprint) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING fingerprint,result',[operatorId,operationId,fingerprint]);
+    if(rows.length)return {created:true,...rows[0]};
+    const existing=await this.db.query('SELECT fingerprint,result FROM identity_access.reading_receipts WHERE operator_id=$1 AND operation_id=$2',[operatorId,operationId]);
+    if(!existing.length)throw new Error('Receipt reservation could not be verified');
+    return {created:false,...existing[0]};
+  }
+  async finishReading(operatorId:string,operationId:string,fingerprint:string,result:Record<string,unknown>):Promise<boolean>{
+    const rows=await this.db.query('UPDATE identity_access.reading_receipts SET result=$4::jsonb WHERE operator_id=$1 AND operation_id=$2 AND fingerprint=$3 AND result IS NULL RETURNING operation_id',[operatorId,operationId,fingerprint,JSON.stringify(result)]);
+    return rows.length===1;
+  }
   async assign(ownerId:string,label:string):Promise<OwnedDevice|null>{
     const rows=await this.db.query('INSERT INTO identity_access.device_ownership (device_id,owner_id,label) SELECT $1,id,$3 FROM identity_access.users WHERE id=$2 RETURNING device_id AS "deviceId",owner_id AS "ownerId",label',['tf1-lab-'+randomUUID(),ownerId,label]);
     return rows[0]??null;
