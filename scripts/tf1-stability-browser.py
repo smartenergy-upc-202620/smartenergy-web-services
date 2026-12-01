@@ -97,24 +97,35 @@ try:
   nav(u,"panel","Consumo acumulado")
   expect(u.locator("#view .metric").filter(has_text="Consumo acumulado")).to_contain_text("15 kWh")
   passed("automatic alert consistent with updated private consumption")
-  # Returning to a tab must never reconstruct the view, drop filters or scroll.
+  # Real foreground refresh: check each user-visible state independently.
   u.wait_for_function("!monitorBusy && !viewRefresh",timeout=45000)
   u.evaluate("stopAuto()")
   u.evaluate("""() => {
+   document.activeElement?.blur();
+   document.querySelector('.trace details').open=true;
+   window.scrollTo({top:Math.min(260,document.scrollingElement.scrollHeight-innerHeight),behavior:'instant'});
+  }""")
+  u.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+  u.evaluate("""() => {
    const f=document.querySelector('#filters');
-   const d=document.querySelector('.trace details');d.open=true;
-   window.scrollTo(0,document.scrollingElement.scrollHeight);
    window.seRefreshProof={form:f,nav:document.querySelector('#nav a[href="#panel"]'),result:document.querySelector('#query-results'),metric:document.querySelector('#query-results .metric'),scroll:document.scrollingElement.scrollTop,values:JSON.stringify(Object.fromEntries(new FormData(f)))};
   }""")
-  op.bring_to_front()
+  other=contexts[1].new_page()
+  other.goto("about:blank")
+  other.bring_to_front()
   u.bring_to_front()
+  u.wait_for_function("!document.hidden",timeout=45000)
   with u.expect_response(lambda r: "/measurements/summary?" in r.url and r.status==200,timeout=45000):
-   u.evaluate("startAuto(); window.dispatchEvent(new Event('focus'))")
+   u.evaluate("startAuto()")
   u.wait_for_function("!monitorBusy && !viewRefresh",timeout=45000)
-  assert u.evaluate("""() => {
+  u.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+  proof=u.evaluate("""() => {
     const p=window.seRefreshProof;
-    return p.form===document.querySelector('#filters')&&p.nav===document.querySelector('#nav a[href="#panel"]')&&p.result===document.querySelector('#query-results')&&p.metric===document.querySelector('#query-results .metric')&&Math.abs(p.scroll-document.scrollingElement.scrollTop)<=2&&p.values===JSON.stringify(Object.fromEntries(new FormData(p.form)))&&document.querySelector('.trace details').open;
-  }"""),"tab return replaced DOM, changed filters, closed details or moved scroll"
+    return {form:p.form===document.querySelector('#filters'),nav:p.nav===document.querySelector('#nav a[href="#panel"]'),result:p.result===document.querySelector('#query-results'),metric:p.metric===document.querySelector('#query-results .metric'),scrollBefore:p.scroll,scrollAfter:document.scrollingElement.scrollTop,filters:p.values===JSON.stringify(Object.fromEntries(new FormData(document.querySelector('#filters')))),details:document.querySelector('.trace details').open};
+  }""")
+  print("TAB RETURN PROOF",json.dumps(proof),flush=True)
+  assert all(proof[k] for k in ["form","nav","result","metric","filters","details"]),proof
+  assert abs(proof["scrollBefore"]-proof["scrollAfter"])<=2,proof
   expect(u.locator("#view .metric").filter(has_text="Consumo acumulado")).to_contain_text("15 kWh")
   u.screenshot(path=str(OUT/"panel-tab-return-preserved.png"),full_page=True)
   passed("tab return and real background GET preserve DOM, selected filters, scroll and open trace")
@@ -130,6 +141,7 @@ try:
   passed("unsubmitted filter draft survives background polling without changing displayed result")
   u.locator("#filters input[name=tariff]").fill("0.7")
   u.locator("#filters input[name=tariff]").blur()
+  other.close()
   # Inject one read failure; the second request is a real service call.
   count={"get":0}
   def transient(route):
