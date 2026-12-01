@@ -63,6 +63,15 @@
       "compilerOptions": {
         "tsConfigPath": "libs/contracts/tsconfig.lib.json"
       }
+    },
+    "monolith-reference": {
+      "type": "application",
+      "root": "experiments/monolith",
+      "entryFile": "main",
+      "sourceRoot": "experiments/monolith/src",
+      "compilerOptions": {
+        "tsConfigPath": "experiments/monolith/tsconfig.app.json"
+      }
     }
   }
 }
