@@ -4,6 +4,7 @@ import { ALERT_ERROR_STATUSES } from './interfaces/http/error-statuses';
 
 void bootstrapService({
   module: AppModule,
+  protectWrites: true,
   serviceName: 'alert-service',
   title: 'SmartEnergy - Alert Service',
   description: 'Alerting Context: alert rules and alerts.',
