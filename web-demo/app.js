@@ -78,15 +78,27 @@ async function refreshVisibleResults(externalSignal){
 function patchResults(target,html){
  const t=document.createElement('template');t.innerHTML=html;
  const scroll=document.scrollingElement,top=scroll?.scrollTop,left=scroll?.scrollLeft;
- const old=Array.from(target.children),next=Array.from(t.content.children);
- for(let i=0;i<Math.max(old.length,next.length);i++){
-  if(!next[i]){old[i]?.remove();continue}
-  if(!old[i]){target.append(next[i]);continue}
-  if(old[i].outerHTML===next[i].outerHTML)continue;
-  if(old[i].matches('.trace')&&next[i].matches('.trace')){const d=next[i].querySelector('details');if(d)d.open=Boolean(old[i].querySelector('details')?.open)}
-  old[i].replaceWith(next[i]);
+ // Reconcile compatible nodes rather than removing whole panels. Preserve details
+ // state, focus, and unchanged descendants; replace only incompatible nodes.
+ function patch(old,next){
+  if(old.nodeType!==next.nodeType||old.nodeName!==next.nodeName){old.replaceWith(next.cloneNode(true));return}
+  if(old.nodeType===Node.TEXT_NODE||old.nodeType===Node.COMMENT_NODE){if(old.nodeValue!==next.nodeValue)old.nodeValue=next.nodeValue;return}
+  if(old.nodeType!==Node.ELEMENT_NODE)return;
+  const details=old.tagName==='DETAILS';
+  for(const attr of Array.from(old.attributes))if(!(details&&attr.name==='open')&&!next.hasAttribute(attr.name))old.removeAttribute(attr.name);
+  for(const attr of Array.from(next.attributes))if(!(details&&attr.name==='open')&&old.getAttribute(attr.name)!==attr.value)old.setAttribute(attr.name,attr.value);
+  children(old,next);
  }
- if(scroll){scroll.scrollTop=top;scroll.scrollLeft=left}
+ function children(old,next){
+  const before=Array.from(old.childNodes),after=Array.from(next.childNodes);
+  for(let i=0;i<Math.max(before.length,after.length);i++){
+   if(!after[i]){before[i]?.remove();continue}
+   if(!before[i]){old.append(after[i].cloneNode(true));continue}
+   patch(before[i],after[i]);
+  }
+ }
+ children(target,t.content);
+ if(scroll)scroll.scrollTo({top,left,behavior:'instant'});
  bindResults();
 }
 async function render(automatic=false,backgroundSignal){
