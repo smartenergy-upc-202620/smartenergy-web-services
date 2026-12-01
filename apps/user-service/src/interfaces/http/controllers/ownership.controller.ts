@@ -1,10 +1,8 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Post, Query, ServiceUnavailableException, NotFoundException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, ServiceUnavailableException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { IsString, IsUUID, Length } from 'class-validator';
-
+import { OWNERSHIP_DIRECTORY, OwnershipDirectory } from '../../../application/ports/ownership-directory.port';
 export class AssignDeviceDto {
   @IsUUID() ownerId:string;
   @IsString() @Length(1,120) label:string;
@@ -12,7 +10,7 @@ export class AssignDeviceDto {
 @ApiExcludeController()
 @Controller('internal/ownership')
 export class OwnershipController {
-  constructor(@InjectDataSource() private readonly db:DataSource){}
+  constructor(@Inject(OWNERSHIP_DIRECTORY) private readonly directory:OwnershipDirectory){}
   private verify(key?:string){
     const expected=process.env.SMARTENERGY_WRITE_KEY;
     if(!expected||expected.length<32)throw new ServiceUnavailableException('Internal access unavailable');
@@ -22,25 +20,20 @@ export class OwnershipController {
   @Get('devices')
   async devices(@Headers('x-smartenergy-write-key') key?:string,@Query('ownerId') ownerId?:string){
     this.verify(key);
-    if(ownerId!==undefined){
-      if(typeof ownerId!=='string'||! /^[0-9a-f-]{36}$/i.test(ownerId))throw new ForbiddenException('Invalid owner');
-      return this.db.query('SELECT device_id AS "deviceId",owner_id AS "ownerId",label FROM identity_access.device_ownership WHERE owner_id=$1 ORDER BY label,device_id',[ownerId]);
-    }
-    return this.db.query('SELECT device_id AS "deviceId",owner_id AS "ownerId",label FROM identity_access.device_ownership ORDER BY label,device_id');
+    if(ownerId!==undefined&&(typeof ownerId!=='string'||! /^[0-9a-f-]{36}$/i.test(ownerId)))throw new BadRequestException('Invalid owner');
+    return this.directory.devices(ownerId);
   }
   @Get('users')
   async users(@Headers('x-smartenergy-write-key') key?:string){
-    this.verify(key);
-    return this.db.query('SELECT id,email,role,created_at AS "createdAt" FROM identity_access.users ORDER BY created_at DESC LIMIT 200');
+    this.verify(key);return this.directory.users();
   }
   @Post('devices')
   async assign(@Headers('x-smartenergy-write-key') key:string|undefined,@Body() body:AssignDeviceDto){
     this.verify(key);
-    const user=await this.db.query('SELECT id FROM identity_access.users WHERE id=$1',[body.ownerId]);
-    if(!user.length)throw new NotFoundException('User not found');
     const label=body.label.trim();
-    if(!label)throw new ForbiddenException('Device label required');
-    const rows=await this.db.query('INSERT INTO identity_access.device_ownership (device_id,owner_id,label) VALUES ($1,$2,$3) RETURNING device_id AS "deviceId",owner_id AS "ownerId",label',['tf1-lab-'+randomUUID(),body.ownerId,label]);
-    return rows[0];
+    if(!label)throw new BadRequestException('Device label required');
+    const device=await this.directory.assign(body.ownerId,label);
+    if(!device)throw new NotFoundException('User not found');
+    return device;
   }
 }
