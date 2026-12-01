@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   AppConfigModule,
   HealthModule,
+  DatabaseReadinessController,
   postgresTypeOrmModule,
 } from '@app/common';
 import { PASSWORD_HASHER } from './application/ports/password-hasher.port';
@@ -40,7 +41,7 @@ import { JwtAuthGuard } from './interfaces/http/guards/jwt-auth.guard';
       }),
     }),
   ],
-  controllers: [AuthController, UsersController],
+  controllers: [DatabaseReadinessController, AuthController, UsersController],
   providers: [
     RegisterUserUseCase,
     LoginUserUseCase,
