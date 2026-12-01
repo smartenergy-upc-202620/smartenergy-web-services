@@ -5,6 +5,8 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
   ForbiddenException,
+  NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { API_GLOBAL_PREFIX } from '@app/common';
@@ -72,6 +74,24 @@ export class DownstreamProxy {
     return { 'x-smartenergy-write-key': key };
   }
 
+  private readonly auditLogger = new Logger(DownstreamProxy.name);
+
+  private academicDevices(): Set<string> | null {
+    if (process.env.SMARTENERGY_ACADEMIC_SCOPE !== 'true') return null;
+    const ids = new Set((process.env.SMARTENERGY_PUBLIC_DEVICE_IDS ?? '').split(',').map(v=>v.trim()).filter(Boolean));
+    if (!ids.size) throw new ServiceUnavailableException('Academic device scope is not configured');
+    return ids;
+  }
+
+  private denyScope(): never {
+    this.auditLogger.warn('Rejected business request outside the approved academic data scope');
+    throw new ForbiddenException('Device is outside the academic data scope');
+  }
+
+  private verifyScopedDevice(deviceId: unknown, allowed: Set<string>): void {
+    if (typeof deviceId !== 'string' || !allowed.has(deviceId)) this.denyScope();
+  }
+
   async forward(
     service: DownstreamService,
     request: ExpressRequest,
@@ -83,17 +103,41 @@ export class DownstreamProxy {
       headers.authorization = request.headers.authorization;
     }
     if (hasBody) headers['content-type'] = 'application/json';
+    const url = new URL(request.originalUrl, this.baseUrls[service]);
+    if (url.origin !== new URL(this.baseUrls[service]).origin) throw new BadRequestException('Invalid downstream path');
+    const scoped = service !== 'user-service' ? this.academicDevices() : null;
+    const path = url.pathname.replace(/\/$/, '').toLowerCase();
     if (hasBody && service !== 'user-service') Object.assign(headers, await this.operatorHeaders(request.headers.authorization));
+    if (scoped) {
+      const key = process.env.SMARTENERGY_WRITE_KEY;
+      if (!key || key.length < 32) throw new ServiceUnavailableException('Academic service access is not configured');
+      headers['x-smartenergy-write-key'] = key;
+      if (hasBody && (path === '/api/v1/measurements' || path === '/api/v1/alerts/evaluate')) {
+        this.verifyScopedDevice(request.body?.deviceId, scoped);
+      }
+      if (!hasBody && path === '/api/v1/alert-rules') {
+        Object.assign(headers, await this.operatorHeaders(request.headers.authorization, true));
+      }
+      if (!hasBody && path.startsWith('/api/v1/measurements')) {
+        const byId = /^\/api\/v1\/measurements\/[0-9a-f-]{36}$/.test(path);
+        if (!byId) {
+          const values = url.searchParams.getAll('deviceId');
+          if (values.length !== 1) this.denyScope();
+          this.verifyScopedDevice(values[0], scoped);
+        }
+      }
+    }
 
     let upstream: Response;
     try {
       upstream = await fetch(
-        new URL(request.originalUrl, this.baseUrls[service]),
+        url,
         {
           method: request.method,
           headers,
           body: hasBody ? JSON.stringify(request.body ?? {}) : undefined,
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          redirect: 'error',
         },
       );
     } catch {
@@ -103,14 +147,28 @@ export class DownstreamProxy {
     response.status(upstream.status);
     const text = await upstream.text();
     if (!text) return undefined;
-    return upstream.headers.get('content-type')?.includes('application/json')
-      ? (JSON.parse(text) as unknown)
-      : text;
+    const data: unknown = upstream.headers.get('content-type')?.includes('application/json') ? JSON.parse(text) : text;
+    if (scoped && upstream.ok && !hasBody) {
+      if (path === '/api/v1/alerts') {
+        if (!Array.isArray(data)) throw new ServiceUnavailableException('Unexpected alert response');
+        return data.filter(x=>x && typeof x.deviceId === 'string' && scoped.has(x.deviceId));
+      }
+      if (/^\/api\/v1\/(measurements|alerts)\/[0-9a-f-]{36}$/.test(path)) {
+        const record=data as {deviceId?:string};
+        if (!record?.deviceId || !scoped.has(record.deviceId)) {
+          this.auditLogger.warn('Rejected record lookup outside the approved academic data scope');
+          throw new NotFoundException('Record not found');
+        }
+      }
+    }
+    return data;
   }
 
   /** A single business operation: persist first, then evaluate. Never retry writes automatically. */
   async registerAndEvaluate(reading: {deviceId:string; consumptionKwh:number; measuredAt:string}, authorization?: string) {
     const security = await this.operatorHeaders(authorization, true);
+    const scoped = this.academicDevices();
+    if (scoped) this.verifyScopedDevice(reading.deviceId, scoped);
     const headers = { ...security, 'content-type': 'application/json', accept: 'application/json' };
     const send = (service: DownstreamService, path: string, body: unknown) => fetch(
       new URL(path, this.baseUrls[service]), { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
