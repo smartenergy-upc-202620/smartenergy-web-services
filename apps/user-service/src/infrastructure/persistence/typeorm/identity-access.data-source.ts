@@ -1,3 +1,4 @@
+import { ReadingReceipts1796000000001 } from './migrations/1796000000001-ReadingReceipts';
 import { DeviceOwnership1796000000000 } from './migrations/1796000000000-DeviceOwnership';
 import { loadLocalEnvFile, postgresConnectionOptions } from '@app/common';
 import { DataSource } from 'typeorm';
@@ -17,6 +18,6 @@ export default new DataSource({
   ...postgresConnectionOptions(),
   schema: IDENTITY_ACCESS_SCHEMA,
   entities: IDENTITY_ACCESS_ORM_ENTITIES,
-  migrations: [InitialIdentityAccessSchema1791296250262, DeviceOwnership1796000000000],
+  migrations: [InitialIdentityAccessSchema1791296250262, DeviceOwnership1796000000000, ReadingReceipts1796000000001],
   synchronize: false,
 });
