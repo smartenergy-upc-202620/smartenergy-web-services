@@ -16,7 +16,7 @@ pages = {
     "costos": "Costo estimado",
     "comparacion": "Comparación de periodos",
     "reportes": "Reporte del backend",
-    "alertas": "Alertas de demostración",
+    "alertas": "Alertas registradas",
     "ahorro": "Tendencia creciente",
     "evaluacion": "Ahorro observado",
     "arquitectura": "Vista de contenedores",
