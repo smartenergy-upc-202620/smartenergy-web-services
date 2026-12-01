@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { Sprint4SavingsController } from './interfaces/http/controllers/sprint4-savings.controller';
+import { GetSavingRecommendationsUseCase } from './application/use-cases/get-saving-recommendations.use-case';
+import { EvaluateSavingActionUseCase } from './application/use-cases/evaluate-saving-action.use-case';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import {
@@ -47,7 +50,7 @@ import { EnergyMeasurementsController } from './interfaces/http/controllers/ener
     TypeOrmModule.forFeature(ENERGY_MONITORING_ORM_ENTITIES),
   ],
 
-  controllers: [EnergyMeasurementsController],
+  controllers: [Sprint4SavingsController, EnergyMeasurementsController],
 
   providers: [
     CreateEnergyMeasurementUseCase,
@@ -69,6 +72,8 @@ import { EnergyMeasurementsController } from './interfaces/http/controllers/ener
 
     // US06 - Energy reports
     GetEnergyReportUseCase,
+    GetSavingRecommendationsUseCase,
+    EvaluateSavingActionUseCase,
 
     {
       provide: ENERGY_MEASUREMENT_REPOSITORY,

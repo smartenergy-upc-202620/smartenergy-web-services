@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { Sprint4SavingsRoutesController } from './interfaces/http/controllers/sprint4-savings-routes.controller';
 import { ConfigModule } from '@nestjs/config';
 import { AppConfigModule, HealthModule } from '@app/common';
 import { gatewayConfig } from './infrastructure/configuration/gateway.config';
@@ -16,6 +17,7 @@ import { SystemHealthController } from './interfaces/http/controllers/system-hea
   ],
   controllers: [
     IdentityRoutesController,
+    Sprint4SavingsRoutesController,
     EnergyRoutesController,
     AlertingRoutesController,
     SystemHealthController,

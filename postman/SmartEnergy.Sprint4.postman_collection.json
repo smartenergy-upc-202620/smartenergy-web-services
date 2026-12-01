@@ -1,0 +1,556 @@
+{
+  "info": {
+    "name": "SmartEnergy Sprint 4 - Local Evidence",
+    "description": "Run sequentially. Only localhost; creates unique demo readings; not production.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 - Initialize and check health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/system/health"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = Date.now() + '-' + Math.floor(Math.random()*1000000);",
+              "pm.collectionVariables.set('us08DeviceId','s4-postman-us08-'+id);",
+              "pm.collectionVariables.set('us09DeviceId','s4-postman-us09-'+id);",
+              "pm.collectionVariables.set('fewDeviceId','s4-postman-few-'+id);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Health OK',()=>pm.expect(pm.response.json().status).to.eql('ok'))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us08DeviceId 1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us08DeviceId}}\",\n  \"consumptionKwh\": 2,\n  \"measuredAt\": \"2026-11-02T15:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us08DeviceId 2",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us08DeviceId}}\",\n  \"consumptionKwh\": 2,\n  \"measuredAt\": \"2026-11-03T15:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us08DeviceId 3",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us08DeviceId}}\",\n  \"consumptionKwh\": 2.5,\n  \"measuredAt\": \"2026-11-04T08:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us08DeviceId 4",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us08DeviceId}}\",\n  \"consumptionKwh\": 2.5,\n  \"measuredAt\": \"2026-11-05T08:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us08DeviceId 5",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us08DeviceId}}\",\n  \"consumptionKwh\": 9,\n  \"measuredAt\": \"2026-11-06T20:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us09DeviceId 1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us09DeviceId}}\",\n  \"consumptionKwh\": 6,\n  \"measuredAt\": \"2026-11-09T12:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us09DeviceId 2",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us09DeviceId}}\",\n  \"consumptionKwh\": 6,\n  \"measuredAt\": \"2026-11-12T12:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us09DeviceId 3",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us09DeviceId}}\",\n  \"consumptionKwh\": 4.5,\n  \"measuredAt\": \"2026-11-16T12:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed us09DeviceId 4",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{us09DeviceId}}\",\n  \"consumptionKwh\": 4.5,\n  \"measuredAt\": \"2026-11-19T12:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seed fewDeviceId 1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/v1/measurements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{fewDeviceId}}\",\n  \"consumptionKwh\": 6,\n  \"measuredAt\": \"2026-11-09T12:00:00.000Z\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - Three recommendations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/recommendations?deviceId={{us08DeviceId}}&tariffPerKwh=0.7"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Three recommendations and total 18 kWh',()=>{const b=pm.response.json();pm.expect(b.totalConsumptionKwh).to.eql(18);pm.expect(b.recommendations).to.have.lengthOf(3);pm.expect(b.recommendations.map(r=>r.estimatedSavingKwh)).to.eql([7.167,5.4,0.5]);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - No tariff",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/recommendations?deviceId={{us08DeviceId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Cost null',()=>pm.expect(pm.response.json().recommendations.every(r=>r.estimatedSavingCost===null)).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - Insufficient measurements",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/recommendations?deviceId={{fewDeviceId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Insufficient',()=>pm.expect(pm.response.json().hasSufficientData).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US08 - Invalid tariff",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/recommendations?deviceId={{us08DeviceId}}&tariffPerKwh=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - Reduction 25 percent",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/savings-evaluation?deviceId={{us09DeviceId}}&actionDate=2026-11-15T00:00:00.000Z&windowDays=7"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Reduction',()=>{const b=pm.response.json();pm.expect(b.result).to.eql('reduced');pm.expect(b.percentageChange).to.eql(-25);pm.expect(b.savedKwh).to.eql(3);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - Insufficient measurements",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/savings-evaluation?deviceId={{fewDeviceId}}&actionDate=2026-11-15T00:00:00.000Z"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Insufficient',()=>pm.expect(pm.response.json().result).to.eql('insufficient_data'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - Unfinished window",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/savings-evaluation?deviceId={{us09DeviceId}}&actionDate={{actionNow}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('actionNow',new Date().toISOString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Unfinished',()=>pm.expect(pm.response.json().hasSufficientData).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "US09 - Invalid window",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/v1/measurements/savings-evaluation?deviceId={{us09DeviceId}}&actionDate=2026-11-15T00:00:00.000Z&windowDays=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "us08DeviceId",
+      "value": ""
+    },
+    {
+      "key": "us09DeviceId",
+      "value": ""
+    },
+    {
+      "key": "fewDeviceId",
+      "value": ""
+    },
+    {
+      "key": "actionNow",
+      "value": ""
+    }
+  ]
+}
