@@ -84,7 +84,7 @@ try:
         try:
             p=browser.new_page(viewport={"width":1440,"height":1000})
             p.goto(API+"/docs",wait_until="domcontentloaded",timeout=95000)
-            expect(p.locator(".swagger-ui")).to_be_visible(timeout=45000)
+            expect(p.locator(".swagger-ui .info").first).to_be_visible(timeout=45000)
             p.screenshot(path=str(OUT/"swagger-public.png"),full_page=True);passed("Swagger UI public")
             p.close()
         except Exception as e:failed("Swagger UI public",e)
