@@ -51,13 +51,19 @@ export function configureHttpApp(
 
 /** Direct service writes must carry the gateway's internal key in production. */
 export function writeProtection(req: Request, res: Response, next: NextFunction): void {
-  if (!['POST','PUT','PATCH','DELETE'].includes(req.method)) { next(); return; }
+  const write = ['POST','PUT','PATCH','DELETE'].includes(req.method);
+  const scope = process.env.SMARTENERGY_ACADEMIC_SCOPE === 'true';
+  // Only liveness, readiness and documentation are public downstream.
+  const path = req.path ?? '';
+  const publicRead = ['GET','HEAD'].includes(req.method) &&
+    (['/api/v1/health','/api/v1/readiness','/docs','/docs-json','/docs-yaml'].includes(path) || path.startsWith('/docs/'));
+  if (!write && (!scope || publicRead)) { next(); return; }
   const key = process.env.SMARTENERGY_WRITE_KEY;
-  if (!key && process.env.NODE_ENV !== 'production') { next(); return; }
-  if (!key || key.length < 32) { res.status(503).json({statusCode:503,message:'Service writes are not configured'}); return; }
+  if (!key && !scope && process.env.NODE_ENV !== 'production') { next(); return; }
+  if (!key || key.length < 32) { res.status(503).json({statusCode:503,message:'Service access is not configured'}); return; }
   const supplied = req.get('x-smartenergy-write-key') ?? '';
   const a = Buffer.from(key), b = Buffer.from(supplied);
-  if (a.length !== b.length || !timingSafeEqual(a,b)) { res.status(403).json({statusCode:403,message:'Gateway write authorization required'}); return; }
+  if (a.length !== b.length || !timingSafeEqual(a,b)) { res.status(403).json({statusCode:403,message:'Gateway authorization required'}); return; }
   next();
 }
 
@@ -72,7 +78,7 @@ export async function bootstrapService(
   try {
     const app = await NestFactory.create(options.module);
 
-    if (options.corsOrigins?.length) app.enableCors({origin:options.corsOrigins,methods:['GET','POST','OPTIONS'],allowedHeaders:['Content-Type','Authorization'],credentials:false});
+    if (options.corsOrigins?.length) app.enableCors({origin:options.corsOrigins,methods:['GET','POST','PUT','OPTIONS'],allowedHeaders:['Content-Type','Authorization'],credentials:false});
     if (options.protectWrites) app.use(writeProtection);
     configureHttpApp(app, options.errorStatuses);
     app.enableShutdownHooks();
