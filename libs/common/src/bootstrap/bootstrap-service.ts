@@ -1,4 +1,6 @@
 import { INestApplication, Logger, Type, ValidationPipe } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
+import type { Request, Response, NextFunction } from 'express';
 import { NestFactory } from '@nestjs/core';
 import {
   ApiExceptionFilter,
@@ -24,6 +26,8 @@ export interface BootstrapServiceOptions {
   errorStatuses?: ErrorStatusMap;
   /** Documents the `Authorization: Bearer <token>` scheme in Swagger. */
   bearerAuth?: boolean;
+  protectWrites?: boolean;
+  corsOrigins?: string[];
 }
 
 /**
@@ -45,6 +49,18 @@ export function configureHttpApp(
   app.useGlobalFilters(new ApiExceptionFilter(errorStatuses));
 }
 
+/** Direct service writes must carry the gateway's internal key in production. */
+export function writeProtection(req: Request, res: Response, next: NextFunction): void {
+  if (!['POST','PUT','PATCH','DELETE'].includes(req.method)) { next(); return; }
+  const key = process.env.SMARTENERGY_WRITE_KEY;
+  if (!key && process.env.NODE_ENV !== 'production') { next(); return; }
+  if (!key || key.length < 32) { res.status(503).json({statusCode:503,message:'Service writes are not configured'}); return; }
+  const supplied = req.get('x-smartenergy-write-key') ?? '';
+  const a = Buffer.from(key), b = Buffer.from(supplied);
+  if (a.length !== b.length || !timingSafeEqual(a,b)) { res.status(403).json({statusCode:403,message:'Gateway write authorization required'}); return; }
+  next();
+}
+
 /**
  * Shared bootstrap for every service: HTTP conventions and Swagger.
  */
@@ -56,6 +72,8 @@ export async function bootstrapService(
   try {
     const app = await NestFactory.create(options.module);
 
+    if (options.corsOrigins?.length) app.enableCors({origin:options.corsOrigins,methods:['GET','POST','OPTIONS'],allowedHeaders:['Content-Type','Authorization'],credentials:false});
+    if (options.protectWrites) app.use(writeProtection);
     configureHttpApp(app, options.errorStatuses);
     app.enableShutdownHooks();
     setupSwagger(app, {
