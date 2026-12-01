@@ -70,7 +70,7 @@ jobs:
           node dist/apps/user-service/main > /tmp/user.log 2>&1 &
           node dist/apps/energy-monitoring-service/main > /tmp/energy.log 2>&1 &
           node dist/apps/alert-service/main > /tmp/alert.log 2>&1 &
-          trap 'jobs -pr | xargs -r kill || true' EXIT
+          trap 'rc=$?; if [ "$rc" -ne 0 ]; then for f in /tmp/user.log /tmp/energy.log /tmp/alert.log /tmp/gateway-private.log; do echo "=== isolated service $f ==="; tail -n 35 "$f" || true; done; fi; jobs -pr | xargs -r kill || true; exit "$rc"' EXIT
           for port in 3001 3002 3003; do
             for i in $(seq 1 60); do
               if curl -fsS "http://127.0.0.1:$port/api/v1/health" >/dev/null; then break; fi
