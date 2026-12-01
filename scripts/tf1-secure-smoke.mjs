@@ -6,13 +6,21 @@ if(!key||!process.env.SMARTENERGY_TEST_TOKEN)throw Error('Run only on an isolate
 const token=process.env.SMARTENERGY_TEST_TOKEN;
 const device='tf1-lab-'+randomUUID().slice(0,12);
 let passed=0;
+const readTimes=[];
 async function req(label,path,{method='GET',body,auth,expected=200,origin,host=base}={}){
   const headers={Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'}),...(auth?{Authorization:'Bearer '+auth}:{}),...(origin?{Origin:origin}:{})};
+  const start=performance.now();
   const res=await fetch(host+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
   assert.equal(res.status,expected,label);const data=await res.json();
   if(origin)assert.equal(res.headers.get('access-control-allow-origin'),origin,label+' CORS');
-  passed++;console.log('PASS',label,res.status);return data;
+  const elapsed=Math.round(performance.now()-start);if(method==='GET'&&res.ok)readTimes.push(elapsed);
+  passed++;console.log('PASS',label,res.status,elapsed+'ms');return data;
 }
+for(const port of [3001,3002,3003]) {
+  const d=await req('database readiness '+port,'/readiness',{host:'http://127.0.0.1:'+port+'/api/v1'});
+  assert.equal(d.database,'up');
+}
+const ready=await req('system database readiness','/system/readiness');assert.equal(ready.status,'ok');
 const stamp=new Date().toISOString(),reading={deviceId:device,consumptionKwh:9,measuredAt:stamp};
 await req('deny direct energy write','/measurements',{method:'POST',body:reading,expected:403,host:'http://127.0.0.1:3002/api/v1'});
 await req('deny direct alert write','/alerts/evaluate',{method:'POST',body:{deviceId:device,consumptionKwh:9},expected:403,host:'http://127.0.0.1:3003/api/v1'});
@@ -50,4 +58,5 @@ const rs=await req('US08 three strategies','/measurements/recommendations?device
 await req('US08 invalid tariff','/measurements/recommendations?deviceId='+A+'&tariffPerKwh=0',{expected:400});
 const savings=await req('US09 completed evaluation','/measurements/savings-evaluation?deviceId='+B+'&actionDate=2026-11-15T00:00:00.000Z&windowDays=7');assert.equal(savings.percentageChange,-25);assert.equal(savings.savedKwh,3);
 await req('US09 invalid window','/measurements/savings-evaluation?deviceId='+B+'&actionDate=2026-11-15T00:00:00.000Z&windowDays=0',{expected:400});
-console.log(JSON.stringify({requestsPassed:passed,device,complete:true},null,2));
+readTimes.sort((a,b)=>a-b);
+console.log(JSON.stringify({requestsPassed:passed,device,complete:true,localReadLatency:{count:readTimes.length,p95Ms:readTimes[Math.max(0,Math.ceil(readTimes.length*.95)-1)],maxMs:readTimes.at(-1),targetMs:2000,scope:'isolated CI, not Render'}},null,2));
