@@ -4,7 +4,7 @@ services:
   - type: web
     name: smartenergy-web-demo
     runtime: static
-    branch: feature/tf1-technical-hardening
+    branch: release/tf1-v1.0.0
     autoDeployTrigger: off
     buildCommand: node --check web-demo/app.js
     staticPublishPath: ./web-demo
