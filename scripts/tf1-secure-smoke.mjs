@@ -81,5 +81,16 @@ const rules=await req('read persisted rule','/alert-rules',{auth:token});assert.
 const silent=await req('inactive rule not triggered','/operator/monitoring/readings',{method:'POST',body:reading,auth:token,expected:201});assert.equal(silent.evaluation.alerts.length,0);
 const preserved=await req('historic alert preserved','/alerts');assert.ok(preserved.some(a=>a.deviceId===device));
 await req('restore active test rule','/alert-rules/'+rule.id,{method:'PUT',body:{name:'TF1 isolated test '+device,thresholdKwh:5,active:true},auth:token});
+for(const id of ['tf1-lab-kitchen','tf1-lab-office','tf1-lab-fridge','tf1-lab-climate']){
+  const rows=await req('seeded portfolio '+id,'/measurements?deviceId='+id);
+  assert.equal(rows.length,120);
+  assert.equal(new Set(rows.map(x=>x.id)).size,120);
+  assert.ok(rows.every(x=>x.deviceId===id&&x.consumptionKwh>0));
+}
+const home=await req('register ordinary user','/auth/register',{method:'POST',body:{email:'home-ci@example.test',password:'LocalOnlyPassword456',role:'HOME_USER'},expected:201});
+const session=await req('login ordinary user','/auth/login',{method:'POST',body:{email:'home-ci@example.test',password:'LocalOnlyPassword456'}});
+const profile=await req('authenticated home profile','/users/me',{auth:session.accessToken});
+assert.equal(profile.id,home.id);assert.equal(profile.role,'HOME_USER');assert.ok(!('password' in profile)&&!('passwordHash' in profile));
+await req('ordinary account cannot operate','/operator/monitoring/access',{auth:session.accessToken,expected:403});
 readTimes.sort((a,b)=>a-b);
 console.log(JSON.stringify({requestsPassed:passed,device,complete:true,localReadLatency:{count:readTimes.length,p95Ms:readTimes[Math.max(0,Math.ceil(readTimes.length*.95)-1)],maxMs:readTimes.at(-1),targetMs:2000,scope:'isolated CI, not Render'}},null,2));
