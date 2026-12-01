@@ -12,3 +12,5 @@ export * from './bootstrap/api.constants';
 export * from './bootstrap/resolve-port';
 export * from './bootstrap/setup-swagger';
 export * from './bootstrap/bootstrap-service';
+
+export * from './health/database-readiness.controller';
