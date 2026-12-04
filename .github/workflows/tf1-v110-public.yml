@@ -1,0 +1,30 @@
+name: TF1 v1.1.0 public privacy acceptance
+on:
+  pull_request:
+    branches: [release/tf1-v1.1.0]
+    paths:
+      - scripts/tf1-v110-public.py
+      - .github/workflows/tf1-v110-public.yml
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser
+        run: |
+          python -m venv /tmp/tf1-private-venv
+          /tmp/tf1-private-venv/bin/pip install playwright==1.51.0
+          /tmp/tf1-private-venv/bin/python -m playwright install --with-deps chromium
+      - name: Verify real public API and portal
+        run: /tmp/tf1-private-venv/bin/python scripts/tf1-v110-public.py
+      - name: Preserve sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf1-v110-public-private-evidence
+          path: tf1-public-private-evidence/
+          retention-days: 14
+          if-no-files-found: ignore
